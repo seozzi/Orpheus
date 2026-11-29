@@ -1,0 +1,83 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1481872554064000964
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3831969986998844338}
+  - component: {fileID: 1756026608873169085}
+  m_Layer: 0
+  m_Name: OrpheusSoundscape
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3831969986998844338
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1481872554064000964}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1756026608873169085
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1481872554064000964}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 039b72eb599a34a19b59f581c5d5bb9a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::OrpheusVR.OrpheusSoundscape
+  flow: {fileID: 0}
+  footstepClips:
+  - {fileID: 8300000, guid: 8418103c2d48f4610bd45cbaa458f0fe, type: 3}
+  playerStepVolume: 0.75
+  eurydiceSteps: 1
+  eurydiceStepVolume: 0.45
+  eurydicePitch: 1.12
+  ambienceClip: {fileID: 8300000, guid: c62e301a2dc964eb1bb890c53459d855, type: 3}
+  bedVolume: 0.18
+  emitterVolume: 0.55
+  emitterEvery: 1
+  emitterSideOffset: 2.2
+  emitterHeight: 2.4
+  emitterMinDistance: 1.5
+  emitterMaxDistance: 11
+  emitterPitchRange: {x: 0.9, y: 1.04}
+  reverbZones: 1
+  reverbPreset: 9
+  hadesRoomPreset: 10
+  floodAmbienceBoost: 1.35
+  lyreDuck: 0.45
+  lyrePerformance: {fileID: 8300000, guid: e5210905502b14d09a97d516b87f4479, type: 3}
+  lyreStoneMelody: {fileID: 8300000, guid: 401908d2f34854282b60a34c29c70128, type: 3}
+  lyreEnding: {fileID: 8300000, guid: 9732521f5c33a41199dd5d2bd92513cb, type: 3}
+  lyreNotes:
+  - {fileID: 8300000, guid: 3bd38092134bb48d7af656b85bb7f67d, type: 3}
+  - {fileID: 8300000, guid: b74373537969d430090f56cb41e5774e, type: 3}
+  - {fileID: 8300000, guid: e79e083f79e0f4279954967af6fa16b6, type: 3}
+  - {fileID: 8300000, guid: cccb78c1f967a48ca84764a1b722ee6d, type: 3}
+  - {fileID: 8300000, guid: 02a1463bd07aa410d99e673f475f2873, type: 3}
+  lyreVolume: 0.9
+  lyreHintInterval: 6
+  lyreHintRange: 14
+  lyreHintVolume: 0.35
+  stoneMelodyVolume: 0.5
+  endingVolume: 0.35
+  stoneNoteStagger: 0.35
