@@ -86,8 +86,9 @@ Shader "OrpheusVR/Flood Spray"
     float t = _Time.y;
     float prog = i.c.g;
     // uv.x = 둘레(0~1), uv.y = 균열에서부터 길이(m). 가늘고 빠른 물살 가닥 두 겹
-    float2 uvA = float2(i.uv.x * 3.0 + _Seed, i.uv.y * 0.85 - t * _Speed * 0.85);
-    float2 uvB = float2(i.uv.x * 5.0 - _Seed * 0.7, i.uv.y * 1.6 - t * _Speed * 1.35);
+    // 둘레 방향은 촘촘, 길이 방향은 길게 늘려서 셀 무늬가 아니라 흐르는 가닥으로
+    float2 uvA = float2(i.uv.x * 4.0 + _Seed, i.uv.y * 0.12 - t * _Speed * 0.12);
+    float2 uvB = float2(i.uv.x * 7.0 - _Seed * 0.7, i.uv.y * 0.22 - t * _Speed * 0.2);
     half4 nA = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uvA);
     half4 nB = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uvB);
     half strands = saturate(nA.b * 1.35 + nB.b * 1.05);
@@ -98,11 +99,11 @@ Shader "OrpheusVR/Flood Spray"
     float3 Vd = GetWorldSpaceNormalizeViewDir(i.wp);
     half ndv = abs(dot(N, Vd));
     half rim = 1 - ndv;
-    half core = smoothstep(0.02, 0.6, ndv);
+    half core = smoothstep(0.15, 0.9, ndv);
     // 투명한 물 + 가닥 + 가장자리(실루엣) 거품
-    half bodyA = core * (0.16 + 0.62 * lines);
+    half bodyA = core * (0.07 + 0.48 * lines);
     half edgeFoam = smoothstep(0.55, 0.95, rim) * smoothstep(0.35, 0.75, nB.a + nA.b * 0.6);
-    half a = max(bodyA, edgeFoam * 0.75);
+    half a = max(bodyA, edgeFoam * 0.45);
     // 끝으로 갈수록 갈라져서 물방울로
     half breakup = saturate((nB.b + nA.a * 0.6) * 1.8 - prog * prog * 1.3);
     a *= lerp(1, breakup, prog);

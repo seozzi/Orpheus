@@ -678,7 +678,7 @@ namespace OrpheusVR
             main.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 1.5f);
             float sp = jetSpeed * power * (ceiling ? 0.25f : 1f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(sp * 0.75f, sp * 1.15f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.03f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.005f, 0.026f);
             main.gravityModifier = 1f;
             main.startColor = Grad(new Color(0.9f, 0.98f, 1f, 0.9f), new Color(0.55f, 0.88f, 0.95f, 0.65f));
             var sh = ps.shape; sh.enabled = true;
@@ -720,7 +720,7 @@ namespace OrpheusVR
             var main = ps.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.8f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 4f * Mathf.Max(0.6f, power));
-            main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.035f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.005f, 0.03f);
             main.gravityModifier = 1f;
             main.startColor = Grad(new Color(0.92f, 0.99f, 1f, 0.95f), new Color(0.6f, 0.9f, 0.96f, 0.7f));
             var sh = ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 28f; sh.radius = 0.35f;
@@ -847,7 +847,7 @@ namespace OrpheusVR
         {
             j.lastLevel = level; j.lastScale = scale;
             bool ceiling = j.c.side == 0;
-            float r0 = (ceiling ? 0.12f : 0.09f) * j.c.power, r1 = (ceiling ? 0.26f : 0.34f) * j.c.power;
+            float r0 = (ceiling ? 0.08f : 0.05f) * j.c.power, r1 = (ceiling ? 0.26f : 0.34f) * j.c.power;
             // 벽에서 나오는 물은 옆으로 넓은 물살(타원), 천장은 둥근 기둥
             float wide = ceiling ? 1f : 1.4f, flat = ceiling ? 1f : 0.7f;
             int ring = CoreSides + 1;
@@ -865,7 +865,7 @@ namespace OrpheusVR
                 side.Normalize();
                 Vector3 nrm = Vector3.Cross(side, T).normalized;
                 float r = Mathf.Lerp(r0, r1, Mathf.Sqrt(u)) * scale;
-                float alpha = Mathf.Clamp01(len / 0.15f) * Mathf.Lerp(1f, 0.7f, Mathf.SmoothStep(0.85f, 1f, u));
+                float alpha = Mathf.SmoothStep(0f, 1f, len / 0.45f) * Mathf.Lerp(1f, 0.7f, Mathf.SmoothStep(0.85f, 1f, u));
                 for (int q = 0; q <= CoreSides; q++)
                 {
                     float ang = q / (float)CoreSides * Mathf.PI * 2f;
