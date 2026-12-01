@@ -321,8 +321,8 @@ namespace OrpheusVR.Editor
             var g = Group("Room");
             // 바닥·천장
             Box(g, "Floor - terracotta tiles", new Vector3(0f, -0.05f, 0f), new Vector3(2 * HalfX + 2 * WallT, 0.1f, 2 * HalfZ + 2 * WallT), tiles, 0.6f, true);
-            Box(g, "Mosaic border - marble", new Vector3(-0.35f, 0.002f, -0.95f), new Vector3(2.9f, 0.004f, 2.0f), marbleDark, 1f, false);
-            Box(g, "Mosaic - pebbles", new Vector3(-0.35f, 0.004f, -0.95f), new Vector3(2.6f, 0.006f, 1.7f), pebbles, 0.9f, false);
+            Box(g, "Mosaic border - marble", new Vector3(-0.35f, 0.005f, -0.95f), new Vector3(2.9f, 0.01f, 2.0f), marbleDark, 1f, false); // 면이 겹치지 않도록 높이 차를 cm 단위로
+            Box(g, "Mosaic - pebbles", new Vector3(-0.35f, 0.01f, -0.95f), new Vector3(2.6f, 0.01f, 1.7f), pebbles, 0.9f, false);
             Box(g, "Ceiling - plaster", new Vector3(0f, Height + 0.05f, 0f), new Vector3(2 * HalfX + 2 * WallT, 0.1f, 2 * HalfZ + 2 * WallT), plaster, 0.5f, false);
             for (int i = 0; i < 5; i++)
                 Box(g, "Ceiling beam " + i, new Vector3(-2.4f + i * 1.2f, Height - 0.09f, 0f), new Vector3(0.16f, 0.18f, 2 * HalfZ), wood, 1f, false);
@@ -343,19 +343,19 @@ namespace OrpheusVR.Editor
             WallSegmentZ(g, "Wall W above window", xW, -0.6f, 0.9f, 2.5f, Height);
 
             // 붉은 황토 징두리(0~0.95m)와 메안더 띠(2.55~2.75m)
-            const float skin = 0.012f;
+            const float skin = 0.02f;
             Box(g, "Dado N", new Vector3(0f, 0.475f, HalfZ - skin / 2), new Vector3(2 * HalfX, 0.95f, skin), ochre, 0.5f, false);
-            Box(g, "Dado E", new Vector3(HalfX - skin / 2, 0.475f, 0f), new Vector3(skin, 0.95f, 2 * HalfZ), ochre, 0.5f, false);
-            Box(g, "Dado W", new Vector3(-HalfX + skin / 2, 0.45f, 0f), new Vector3(skin, 0.9f, 2 * HalfZ), ochre, 0.5f, false);
+            Box(g, "Dado E", new Vector3(HalfX - skin / 2, 0.475f, 0f), new Vector3(skin, 0.95f, 2 * HalfZ - 2 * skin), ochre, 0.5f, false);
+            Box(g, "Dado W", new Vector3(-HalfX + skin / 2, 0.45f, 0f), new Vector3(skin, 0.9f, 2 * HalfZ - 2 * skin), ochre, 0.5f, false);
             Box(g, "Dado S", new Vector3(-1f, 0.475f, -HalfZ + skin / 2), new Vector3(4f, 0.95f, skin), ochre, 0.5f, false);
             Box(g, "Dado S", new Vector3(2.5f, 0.475f, -HalfZ + skin / 2), new Vector3(1f, 0.95f, skin), ochre, 0.5f, false);
-            Frieze(g, "Frieze N", new Vector3(0f, 2.65f, HalfZ - skin), 2 * HalfX, 0f);
-            Frieze(g, "Frieze S", new Vector3(0f, 2.65f, -HalfZ + skin), 2 * HalfX, 180f);
-            Frieze(g, "Frieze E", new Vector3(HalfX - skin, 2.65f, 0f), 2 * HalfZ, 90f);
-            Frieze(g, "Frieze W", new Vector3(-HalfX + skin, 2.65f, 0f), 2 * HalfZ, -90f);
+            Frieze(g, "Frieze N", new Vector3(0f, 2.65f, HalfZ - skin / 2), 2 * HalfX, 0f);
+            Frieze(g, "Frieze S", new Vector3(0f, 2.65f, -HalfZ + skin / 2), 2 * HalfX, 180f);
+            Frieze(g, "Frieze E", new Vector3(HalfX - skin / 2, 2.65f, 0f), 2 * HalfZ - 2 * skin, 90f);
+            Frieze(g, "Frieze W", new Vector3(-HalfX + skin / 2, 2.65f, 0f), 2 * HalfZ - 2 * skin, -90f);
             // 징두리 위 얇은 몰딩
-            Box(g, "Dado cap N", new Vector3(0f, 0.96f, HalfZ - 0.02f), new Vector3(2 * HalfX, 0.03f, 0.04f), marbleDark, 1f, false);
-            Box(g, "Dado cap E", new Vector3(HalfX - 0.02f, 0.96f, 0f), new Vector3(0.04f, 0.03f, 2 * HalfZ), marbleDark, 1f, false);
+            Box(g, "Dado cap N", new Vector3(0f, 0.965f, HalfZ - 0.025f), new Vector3(2 * HalfX, 0.03f, 0.05f), marbleDark, 1f, false);
+            Box(g, "Dado cap E", new Vector3(HalfX - 0.025f, 0.965f, -0.025f), new Vector3(0.05f, 0.03f, 2 * HalfZ - 0.05f), marbleDark, 1f, false);
 
             // 도리아식 기둥 2개 (침대 머리 양옆)
             Column(g, "Column L", new Vector3(-2.3f, 0f, 2.15f));
@@ -376,7 +376,7 @@ namespace OrpheusVR.Editor
         {
             // 0.2m 높이 띠, 문양 한 반복 ≈ 0.27m
             var t = Node(g, name, pos, Quaternion.Euler(0f, yaw, 0f));
-            var m = BoxMesh(new Vector3(length, 0.2f, 0.012f), 1f);
+            var m = BoxMesh(new Vector3(length, 0.2f, 0.02f), 1f);
             var uv = m.uv;
             for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2(uv[i].x * (length / 2.2f) / length, uv[i].y / 0.2f);
             // 앞뒤 면만 의미 있음. 가로 반복 수 = 길이 / 2.2m(텍스처 한 장 = 8반복)
@@ -403,10 +403,10 @@ namespace OrpheusVR.Editor
         {
             var g = Group("Window (west) and view");
             float x = -HalfX;
-            Box(g, "Sill - marble", new Vector3(x - 0.02f, 0.87f, 0.15f), new Vector3(0.34f, 0.06f, 1.7f), marble, 1f, true);
-            Box(g, "Lintel - marble", new Vector3(x + 0.01f, 2.55f, 0.15f), new Vector3(0.26f, 0.12f, 1.75f), marble, 1f, false);
-            Box(g, "Jamb S - marble", new Vector3(x + 0.02f, 1.7f, -0.65f), new Vector3(0.24f, 1.7f, 0.1f), marble, 1f, false);
-            Box(g, "Jamb N - marble", new Vector3(x + 0.02f, 1.7f, 0.95f), new Vector3(0.24f, 1.7f, 0.1f), marble, 1f, false);
+            Box(g, "Sill - marble", new Vector3(x - 0.02f, 0.885f, 0.15f), new Vector3(0.34f, 0.07f, 1.72f), marble, 1f, true);
+            Box(g, "Lintel - marble", new Vector3(x + 0.01f, 2.555f, 0.15f), new Vector3(0.26f, 0.12f, 1.77f), marble, 1f, false);
+            Box(g, "Jamb S - marble", new Vector3(x + 0.01f, 1.7f, -0.62f), new Vector3(0.25f, 1.58f, 0.09f), marble, 1f, false);
+            Box(g, "Jamb N - marble", new Vector3(x + 0.01f, 1.7f, 0.92f), new Vector3(0.25f, 1.58f, 0.09f), marble, 1f, false);
             // 열린 덧문 (바깥으로 젖혀짐)
             var s1 = Node(g, "Shutter S", new Vector3(x - WallT, 1.7f, -0.6f), Quaternion.Euler(0f, 70f, 0f));
             Box(s1, "Panel", new Vector3(0f, 0f, -0.37f), new Vector3(0.04f, 1.5f, 0.72f), wood, 1f, false);
@@ -438,16 +438,16 @@ namespace OrpheusVR.Editor
                 Attach(Node(g, "Leg", new Vector3(c.x * (W / 2 - 0.05f), 0f, c.y * (L / 2 - 0.05f)), Quaternion.identity), leg, wood, true);
             Box(g, "Rail L", new Vector3(-W / 2 + 0.035f, 0.37f, 0f), new Vector3(0.07f, 0.12f, L), wood, 1f, false);
             Box(g, "Rail R", new Vector3(W / 2 - 0.035f, 0.37f, 0f), new Vector3(0.07f, 0.12f, L), wood, 1f, false);
-            Box(g, "Rail foot", new Vector3(0f, 0.37f, -L / 2 + 0.035f), new Vector3(W, 0.12f, 0.07f), wood, 1f, false);
-            Box(g, "Slats", new Vector3(0f, 0.41f, 0f), new Vector3(W - 0.1f, 0.03f, L - 0.1f), wood, 1f, false);
+            Box(g, "Rail foot", new Vector3(0f, 0.365f, -L / 2 + 0.035f), new Vector3(W - 0.15f, 0.11f, 0.07f), wood, 1f, false); // 옆 레일 사이에 끼워 면 겹침 없앰
+            Box(g, "Slats", new Vector3(0f, 0.405f, 0f), new Vector3(W - 0.16f, 0.03f, L - 0.16f), wood, 1f, false);
             Box(g, "Mattress", new Vector3(0f, 0.52f, 0f), new Vector3(W - 0.1f, 0.2f, L - 0.1f), linen, 1f, false);
             // 머리판: 돌린 기둥 + 판 + 메안더 상감
             var post = Lathe(new[] { V(0.05f, 0f), V(0.04f, 0.4f), V(0.06f, 0.46f), V(0.04f, 0.52f), V(0.04f, 1.05f), V(0.06f, 1.1f), V(0.05f, 1.16f), V(0.03f, 1.2f), V(0f, 1.22f) }, 16, false);
             Attach(Node(g, "Head post L", new Vector3(-W / 2 + 0.05f, 0f, L / 2 - 0.04f), Quaternion.identity), post, wood, true);
             Attach(Node(g, "Head post R", new Vector3(W / 2 - 0.05f, 0f, L / 2 - 0.04f), Quaternion.identity), post, wood, true);
             Box(g, "Headboard", new Vector3(0f, 0.85f, L / 2 - 0.035f), new Vector3(W - 0.12f, 0.5f, 0.045f), wood, 1f, false);
-            var inlay = Node(g, "Headboard meander inlay", new Vector3(0f, 0.98f, L / 2 - 0.06f), Quaternion.identity);
-            var im = BoxMesh(new Vector3(W - 0.3f, 0.13f, 0.006f), 1f);
+            var inlay = Node(g, "Headboard meander inlay", new Vector3(0f, 0.98f, L / 2 - 0.068f), Quaternion.identity);
+            var im = BoxMesh(new Vector3(W - 0.3f, 0.13f, 0.01f), 1f);
             var uv = im.uv; var vv = im.vertices; for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2(vv[i].x / 1.4f, vv[i].y / 0.13f + 0.5f); im.uv = uv;
             Attach(inlay, im, frieze, true);
             var footPost = Lathe(new[] { V(0.05f, 0f), V(0.04f, 0.4f), V(0.06f, 0.46f), V(0.04f, 0.56f), V(0.05f, 0.62f), V(0f, 0.66f) }, 16, false);
@@ -456,8 +456,8 @@ namespace OrpheusVR.Editor
             AddCollider(g, new Vector3(0f, 0.4f, 0f), new Vector3(W, 0.8f, L));
 
             // 리넨 시트(전체)와 사프란 양모 담요(발치~허리)
-            Attach(Node(g, "Sheet - linen", new Vector3(0f, 0.627f, -0.03f), Quaternion.identity), Drape(W - 0.1f, L - 0.16f, 0.19f, 0.19f, 0.004f, 0.008f, 11), linen, false); // 천은 라이트맵 대신 라이트 프로브 (얼룩 방지)
-            Attach(Node(g, "Blanket - saffron wool", new Vector3(0f, 0.665f, -0.52f), Quaternion.identity), Drape(W - 0.06f, 1.0f, 0.23f, 0.26f, 0.012f, 0.02f, 5), wool, false);
+            Attach(Node(g, "Sheet - linen", new Vector3(0f, 0.636f, -0.03f), Quaternion.identity), Drape(W - 0.06f, L - 0.16f, 0.19f, 0.19f, 0.003f, 0.008f, 11), linen, false); // 매트리스보다 넓고 1.6cm 위 // 천은 라이트맵 대신 라이트 프로브 (얼룩 방지)
+            Attach(Node(g, "Blanket - saffron wool", new Vector3(0f, 0.672f, -0.52f), Quaternion.identity), Drape(W + 0.02f, 1.0f, 0.23f, 0.26f, 0.01f, 0.02f, 5), wool, false);
             // 베개 둘 (그녀 쪽 = 창 쪽, 내 쪽은 눌린 자국)
             var pillow = Pillow();
             var p1 = Node(g, "Pillow - hers", new Vector3(-0.38f, 0.69f, 0.75f), Quaternion.Euler(0f, 3f, 0f)); p1.localScale = new Vector3(1f, 1f, 1f);
@@ -476,7 +476,7 @@ namespace OrpheusVR.Editor
             home.breathing = img;
 
             // 실패: 그녀의 자리에 개어 둔 옷과 금 허리띠
-            var empty = Node(g, "Empty place - her folded dress", new Vector3(-0.4f, 0.7f, -0.62f), Quaternion.Euler(0f, 8f, 0f));
+            var empty = Node(g, "Empty place - her folded dress", new Vector3(-0.4f, 0.72f, -0.62f), Quaternion.Euler(0f, 8f, 0f));
             Box(empty, "Folded peplos", new Vector3(0f, 0.025f, 0f), new Vector3(0.42f, 0.05f, 0.3f), linen, 1f, false);
             Box(empty, "Folded peplos top", new Vector3(0.01f, 0.06f, 0.01f), new Vector3(0.38f, 0.025f, 0.26f), linen, 1f, false);
             Attach(Node(empty, "Gold belt", new Vector3(0f, 0.075f, 0f), Quaternion.identity), Lathe(new[] { V(0.09f, 0f), V(0.1f, 0f), V(0.1f, 0.012f), V(0.09f, 0.012f), V(0.09f, 0f) }, 32, false), brass, false);
@@ -492,9 +492,9 @@ namespace OrpheusVR.Editor
             Box(t, "Slab - marble", new Vector3(0f, 0f, 0.03f), new Vector3(1.62f, 0.98f, 0.06f), marble, 0.7f, false);
             Box(t, "Frame top", new Vector3(0f, 0.525f, 0.01f), new Vector3(1.78f, 0.08f, 0.1f), marbleDark, 1f, false);
             Box(t, "Frame bottom", new Vector3(0f, -0.525f, 0.01f), new Vector3(1.78f, 0.08f, 0.1f), marbleDark, 1f, false);
-            Box(t, "Frame left", new Vector3(-0.85f, 0f, 0.01f), new Vector3(0.08f, 0.98f, 0.1f), marbleDark, 1f, false);
-            Box(t, "Frame right", new Vector3(0.85f, 0f, 0.01f), new Vector3(0.08f, 0.98f, 0.1f), marbleDark, 1f, false);
-            Box(t, "Shelf (ledge)", new Vector3(0f, -0.6f, -0.02f), new Vector3(1.9f, 0.05f, 0.16f), marbleDark, 1f, false);
+            Box(t, "Frame left", new Vector3(-0.85f, 0f, 0.015f), new Vector3(0.08f, 0.97f, 0.09f), marbleDark, 1f, false); // 위아래 테와 앞면이 겹치지 않게 깊이 차
+            Box(t, "Frame right", new Vector3(0.85f, 0f, 0.015f), new Vector3(0.08f, 0.97f, 0.09f), marbleDark, 1f, false);
+            Box(t, "Shelf (ledge)", new Vector3(0f, -0.595f, -0.025f), new Vector3(1.9f, 0.05f, 0.17f), marbleDark, 1f, false);
             var tab = t.gameObject.AddComponent<JourneyTablet>();
             tab.grooveMaterial = inkGroove; tab.goldMaterial = inkGold; tab.soloMaterial = inkSolo; tab.dotMaterial = inkDot;
             tab.eurydiceMaterial = eurydiceIconMat;

@@ -161,7 +161,7 @@ namespace OrpheusVR
             float h = lost ? 0.2f : 0.14f;
             float aspect = eurydiceIcon ? (float)eurydiceIcon.width / eurydiceIcon.height : 0.66f;
             q.transform.localScale = new Vector3(h * aspect, h, 1f);
-            q.transform.localPosition = local + new Vector3(0f, h * 0.45f, -0.006f);
+            q.transform.localPosition = local + new Vector3(0f, h * 0.45f, -0.026f);
             var mr = q.GetComponent<MeshRenderer>();
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (eurydiceMaterial)
@@ -233,7 +233,7 @@ namespace OrpheusVR
         {
             if (!lr || lr.positionCount == n) return;
             lr.positionCount = n;
-            for (int i = 0; i < n; i++) lr.SetPosition(i, pts[i] + new Vector3(0f, 0f, -0.001f));
+            for (int i = 0; i < n; i++) lr.SetPosition(i, pts[i] + new Vector3(0f, 0f, -0.008f)); // 새겨진 홈과 8mm 띄워 깜빡임(z-fighting) 방지
         }
 
         void Dot(Vector3 local, float size, Material m)
@@ -242,7 +242,7 @@ namespace OrpheusVR
             Destroy(d.GetComponent<Collider>());
             d.name = "Stop";
             d.transform.SetParent(drawn, false);
-            d.transform.localPosition = local + new Vector3(0f, 0f, -0.002f);
+            d.transform.localPosition = local + new Vector3(0f, 0f, -0.014f);
             d.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             d.transform.localScale = new Vector3(size, 0.002f, size);
             var mr = d.GetComponent<MeshRenderer>();
@@ -253,7 +253,7 @@ namespace OrpheusVR
         TextMesh Label(string text, Vector3 local, float size, Color c, TextAnchor anchor, bool carved)
         {
             var tm = OrpheusText.Create(drawn, carved ? "Carved label" : "Gilded label", size, anchor);
-            tm.transform.localPosition = local + new Vector3(0f, 0f, -0.003f);
+            tm.transform.localPosition = local + new Vector3(0f, 0f, -0.018f);
             tm.text = text;
             tm.color = c;
             return tm;
