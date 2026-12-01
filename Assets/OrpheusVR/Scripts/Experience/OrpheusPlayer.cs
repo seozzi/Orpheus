@@ -49,6 +49,8 @@ namespace OrpheusVR
         public Vector2 armSwingStepTimeRange = new Vector2(0.3f, 1.2f);
         [Tooltip("팔 흔들기 걷기 최고 속도 (m/s, 테스트 배율 적용 전). 빠른 걸음 수준")]
         public float armSwingTopSpeed = 2.2f;
+        [Tooltip("앞뒤 판정 축이 머리 방향을 따라가는 시간 (초). 클수록 고개 돌림에 덜 흔들림")]
+        public float armSwingAxisFollowSeconds = 0.8f;
         [Tooltip("테스트용 팔 흔들기 속도 배율. 원래(실제 보행 속도)대로 하려면 1")]
         [Range(0.5f, 3f)] public float armSwingTestMultiplier = 1.5f;
         [Tooltip("한 손만 움직일 때 인정 비율 (양손이 서로 반대로 흔들리면 1)")]
@@ -92,6 +94,8 @@ namespace OrpheusVR
             public float excursionTime;
         }
         SwingHand swingL, swingR;
+        Vector3 swingAxis = Vector3.forward, lastHandL, lastHandR;
+        float swingZL, swingZR;
         bool swingPrimed;
         float swingSpeed, swingTarget, lastStepTime, lastStepDuration;
 
@@ -232,7 +236,8 @@ namespace OrpheusVR
 
         /// <summary>
         /// 팔 흔들기 → 걷기 속도 (실제 보행의 팔 스윙-보폭 관계).
-        /// 손 위치를 머리 기준 상대 위치(추적 공간)로 보고 머리 정면 축으로 투영.
+        /// 컨트롤러의 실제 이동량(추적 공간 기준, 머리와 무관)을 천천히 따라가는 몸 정면 축으로 투영해 누적.
+        /// 그래서 손이 가만히 있으면 고개를 돌리거나 움직여도 걸음이 생기지 않음.
         /// 손이 한쪽 끝점에서 반대쪽 끝점까지 가면(반 스윙) 한 걸음: 보폭은 손 이동폭에 비례, 속도 = 보폭 / 반 스윙 시간.
         /// 양손이 서로 반대로 흔들리면 온전히, 한 손만이면 armSwingOneHandFactor만큼 인정.
         /// </summary>
@@ -245,23 +250,33 @@ namespace OrpheusVR
                           || (OVRInput.Get(OVRInput.RawAxis1D.LHandTrigger) > 0.5f && OVRInput.Get(OVRInput.RawAxis1D.RHandTrigger) > 0.5f);
             if (active && gripOk)
             {
-                Vector3 fwdLocal = rig.trackingSpace.InverseTransformDirection(HeadForwardFlat);
-                fwdLocal.y = 0f;
-                if (fwdLocal.sqrMagnitude > 1e-6f) fwdLocal.Normalize(); else fwdLocal = Vector3.forward;
-                Vector3 headLocal = head.localPosition;
-                float zl = Vector3.Dot(rig.leftHandAnchor.localPosition - headLocal, fwdLocal);
-                float zr = Vector3.Dot(rig.rightHandAnchor.localPosition - headLocal, fwdLocal);
+                // 앞뒤 축: 머리 방향을 천천히 따라가는 몸 방향 (고개를 홱 돌려도 축이 바로 돌지 않음)
+                Vector3 headFwd = rig.trackingSpace.InverseTransformDirection(HeadForwardFlat);
+                headFwd.y = 0f;
+                if (headFwd.sqrMagnitude > 1e-6f) headFwd.Normalize(); else headFwd = Vector3.forward;
+                // 손 위치는 트래킹 공간(플레이 공간) 기준. 머리 위치·방향과 무관하게 컨트롤러가 실제로 움직인 양만 씀
+                Vector3 pl = rig.leftHandAnchor.localPosition, pr = rig.rightHandAnchor.localPosition;
                 if (!swingPrimed)
                 {
-                    ResetSwingHand(ref swingL, zl, now);
-                    ResetSwingHand(ref swingR, zr, now);
+                    swingAxis = headFwd;
+                    swingZL = swingZR = 0f;
+                    ResetSwingHand(ref swingL, 0f, now);
+                    ResetSwingHand(ref swingR, 0f, now);
                     swingPrimed = true;
                 }
                 else
                 {
+                    swingAxis = Vector3.Slerp(swingAxis, headFwd, 1f - Mathf.Exp(-dt / Mathf.Max(armSwingAxisFollowSeconds, 0.01f)));
+                    swingAxis.y = 0f; swingAxis.Normalize();
+                    // 프레임 간 손 이동량을 축에 투영해 누적 → 손이 정지해 있으면 고개를 어떻게 돌려도 값이 변하지 않음
+                    Vector3 dl = pl - lastHandL, dr = pr - lastHandR;
+                    if (dl.sqrMagnitude < 0.09f) swingZL += Vector3.Dot(dl, swingAxis); // 0.3m 넘는 순간 이동은 추적 튐으로 무시
+                    if (dr.sqrMagnitude < 0.09f) swingZR += Vector3.Dot(dr, swingAxis);
+                    float zl = swingZL, zr = swingZR;
                     if (TrackSwingHand(ref swingL, zl, now)) OnHalfSwing(swingL, swingR, now);
                     if (TrackSwingHand(ref swingR, zr, now)) OnHalfSwing(swingR, swingL, now);
                 }
+                lastHandL = pl; lastHandR = pr;
                 // 다음 걸음이 평소보다 한참 늦으면 걷기를 멈춘 것으로 봄 (팔을 멈추면 반 걸음 정도 뒤 정지)
                 float wait = Mathf.Clamp(lastStepDuration * 1.5f, armSwingStepTimeRange.x, armSwingStepTimeRange.y);
                 if (now - lastStepTime > wait) swingTarget = 0f;
