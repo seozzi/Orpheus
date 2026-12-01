@@ -32,22 +32,31 @@ namespace OrpheusVR
         public bool armSwingEnabled = true;
         [Tooltip("켜면 그립 버튼을 쥐고 흔들 때만 이동 (일반 손동작 오작동 방지)")]
         public bool armSwingRequireGrip = false;
-        [Tooltip("이보다 느린 팔 움직임(앞뒤 성분, m/s)은 무시")]
-        public float armSwingMinSpeed = 0.35f;
-        [Tooltip("흔들기가 인정되면 바로 나오는 기본 걷기 속도 (m/s). 작게 흔들어도 이 속도로 걸음")]
-        public float armSwingBaseSpeed = 3f;
-        [Tooltip("기본 속도 위로, 팔을 더 세게 흔들수록 추가되는 속도 배율. 작을수록 크게 휘저어도 속도 차이가 적음")]
-        public float armSwingSpeedGain = 0.6f;
-        [Tooltip("팔 흔들기 최고 속도 (m/s)")]
-        public float armSwingTopSpeed = 4.2f;
+        // 보행 기준값 (성인 평상 보행): 걸음 주기 약 1.8~1.9걸음/초(반 스윙 약 0.53초), 보폭(한 걸음) 약 0.7m, 속도 약 1.3~1.4m/s.
+        // 팔은 어깨 기준 앞뒤 약 30~40°(손 앞뒤 이동폭 약 0.3m) 흔들고, 한 손이 앞→뒤(또는 뒤→앞)로 한 번 갈 때 한 걸음.
+        // 느리게 걸으면 팔 진폭·보폭이 함께 작아지고(0.1m → 약 0.55m), 빠르게 걸으면 커짐(0.45m → 약 0.83m).
+        [Tooltip("손 앞뒤 이동폭(m, 끝에서 끝)이 0일 때의 보폭 기준값. 보폭 = 이 값 + 이동폭 × 보폭 비율")]
+        public float armSwingStepBase = 0.45f;
+        [Tooltip("손 앞뒤 이동폭 1m당 늘어나는 보폭(m). 평상 보행(이동폭 0.3m) → 보폭 약 0.7m")]
+        public float armSwingStepPerExcursion = 0.85f;
+        [Tooltip("보폭 최소·최대 (m)")]
+        public Vector2 armSwingStepRange = new Vector2(0.4f, 0.85f);
+        [Tooltip("이보다 작은 손 앞뒤 이동폭(m)은 걸음으로 치지 않음 (손 떨림·자세 조정 무시)")]
+        public float armSwingMinExcursion = 0.08f;
+        [Tooltip("손이 끝점에서 이만큼(m) 되돌아와야 방향 전환으로 인정 (떨림 방지)")]
+        public float armSwingReverseHysteresis = 0.025f;
+        [Tooltip("반 스윙(한 걸음) 시간 범위 (초). 이보다 빠르거나 느린 흔들기는 범위 안으로 맞춤")]
+        public Vector2 armSwingStepTimeRange = new Vector2(0.3f, 1.2f);
+        [Tooltip("팔 흔들기 걷기 최고 속도 (m/s, 테스트 배율 적용 전). 빠른 걸음 수준")]
+        public float armSwingTopSpeed = 2.2f;
+        [Tooltip("테스트용 팔 흔들기 속도 배율. 원래(실제 보행 속도)대로 하려면 1")]
+        [Range(0.5f, 3f)] public float armSwingTestMultiplier = 1.5f;
         [Tooltip("한 손만 움직일 때 인정 비율 (양손이 서로 반대로 흔들리면 1)")]
         [Range(0f, 1f)] public float armSwingOneHandFactor = 0.3f;
         [Tooltip("속도가 따라가는 빠르기. 클수록 즉각 반응, 작을수록 부드러움")]
         public float armSwingSmoothing = 6f;
         [Tooltip("흔들기를 멈춘 뒤 서서히 멈추는 빠르기")]
         public float armSwingStopSmoothing = 10f;
-        [Tooltip("팔이 앞뒤 끝에서 잠깐 멈추는 순간에도 속도가 끊기지 않게 최근 최대값을 유지하는 시간 (초)")]
-        public float armSwingHoldSeconds = 0.3f;
 
         [Header("Headset height (헤드셋 눈높이)")]
         [Tooltip("헤드셋 높이 미세 조정 (m). 실제 키(바닥 기준 추적)에 더함. 보통 0")]
@@ -72,9 +81,19 @@ namespace OrpheusVR
         float xrOriginOffset;
         float pitch, fallSpeed;
         bool turnReady = true;
-        Vector3 lastLeftLocal, lastRightLocal;
+        /// <summary>한 손의 앞뒤 흔들기 추적 (끝점 → 끝점 = 한 걸음)</summary>
+        struct SwingHand
+        {
+            public float extreme;      // 지금 향하는 쪽의 최대 위치 (머리 정면 축, m)
+            public float lastExtreme;  // 직전 끝점 위치
+            public float lastTime;     // 직전 끝점 시각
+            public int dir;            // +1 앞으로, -1 뒤로, 0 모름
+            public float excursion;    // 마지막 반 스윙의 이동폭 (m)
+            public float excursionTime;
+        }
+        SwingHand swingL, swingR;
         bool swingPrimed;
-        float swingSpeed, swingEnvelope;
+        float swingSpeed, swingTarget, lastStepTime, lastStepDuration;
 
         /// <summary>현재 팔 흔들기로 나오는 걷기 속도 (m/s, 디버그·튜닝용)</summary>
         public float ArmSwingSpeed => swingSpeed;
@@ -212,49 +231,87 @@ namespace OrpheusVR
         }
 
         /// <summary>
-        /// 팔 흔들기 → 걷기 속도.
-        /// 손 위치를 머리 기준 상대 위치(추적 공간)로 비교해 몸 이동·스냅 회전 영향을 빼고,
-        /// 속도의 앞뒤(머리 정면) 성분만 사용. 양손이 서로 반대 방향일 때 온전히, 한 손만이면 줄여서 인정.
+        /// 팔 흔들기 → 걷기 속도 (실제 보행의 팔 스윙-보폭 관계).
+        /// 손 위치를 머리 기준 상대 위치(추적 공간)로 보고 머리 정면 축으로 투영.
+        /// 손이 한쪽 끝점에서 반대쪽 끝점까지 가면(반 스윙) 한 걸음: 보폭은 손 이동폭에 비례, 속도 = 보폭 / 반 스윙 시간.
+        /// 양손이 서로 반대로 흔들리면 온전히, 한 손만이면 armSwingOneHandFactor만큼 인정.
         /// </summary>
         void UpdateArmSwing()
         {
-            float target = 0f;
             float dt = Time.deltaTime;
+            float now = Time.time;
             bool active = armSwingEnabled && locomotionEnabled && IsXR && rig && head && rig.trackingSpace && dt > 1e-5f;
-            if (active)
+            bool gripOk = !armSwingRequireGrip
+                          || (OVRInput.Get(OVRInput.RawAxis1D.LHandTrigger) > 0.5f && OVRInput.Get(OVRInput.RawAxis1D.RHandTrigger) > 0.5f);
+            if (active && gripOk)
             {
+                Vector3 fwdLocal = rig.trackingSpace.InverseTransformDirection(HeadForwardFlat);
+                fwdLocal.y = 0f;
+                if (fwdLocal.sqrMagnitude > 1e-6f) fwdLocal.Normalize(); else fwdLocal = Vector3.forward;
                 Vector3 headLocal = head.localPosition;
-                Vector3 l = rig.leftHandAnchor.localPosition - headLocal;
-                Vector3 r = rig.rightHandAnchor.localPosition - headLocal;
-                if (swingPrimed)
+                float zl = Vector3.Dot(rig.leftHandAnchor.localPosition - headLocal, fwdLocal);
+                float zr = Vector3.Dot(rig.rightHandAnchor.localPosition - headLocal, fwdLocal);
+                if (!swingPrimed)
                 {
-                    // 추적 공간 속도 → 월드 방향 → 머리 정면 성분
-                    Vector3 fwd = HeadForwardFlat;
-                    float vl = Vector3.Dot(rig.trackingSpace.TransformDirection((l - lastLeftLocal) / dt), fwd);
-                    float vr = Vector3.Dot(rig.trackingSpace.TransformDirection((r - lastRightLocal) / dt), fwd);
-                    bool gripOk = !armSwingRequireGrip
-                                  || (OVRInput.Get(OVRInput.RawAxis1D.LHandTrigger) > 0.5f && OVRInput.Get(OVRInput.RawAxis1D.RHandTrigger) > 0.5f);
-                    if (gripOk)
-                    {
-                        float al = Mathf.Abs(vl), ar = Mathf.Abs(vr);
-                        bool opposite = vl * vr < 0f;
-                        float both = (al + ar) * 0.5f;
-                        float swing = opposite ? both : Mathf.Max(al, ar) * armSwingOneHandFactor;
-                        // 진자 운동의 끝점(속도 0)에서 끊기지 않도록 최근 최대값을 서서히 낮추며 유지
-                        swingEnvelope = Mathf.Max(swing, swingEnvelope * Mathf.Exp(-dt / Mathf.Max(armSwingHoldSeconds, 0.01f)));
-                    }
-                    else swingEnvelope = 0f;
-                    if (swingEnvelope > armSwingMinSpeed)
-                        target = Mathf.Min(armSwingBaseSpeed + (swingEnvelope - armSwingMinSpeed) * armSwingSpeedGain, armSwingTopSpeed);
+                    ResetSwingHand(ref swingL, zl, now);
+                    ResetSwingHand(ref swingR, zr, now);
+                    swingPrimed = true;
                 }
-                lastLeftLocal = l; lastRightLocal = r;
-                swingPrimed = true;
+                else
+                {
+                    if (TrackSwingHand(ref swingL, zl, now)) OnHalfSwing(swingL, swingR, now);
+                    if (TrackSwingHand(ref swingR, zr, now)) OnHalfSwing(swingR, swingL, now);
+                }
+                // 다음 걸음이 평소보다 한참 늦으면 걷기를 멈춘 것으로 봄 (팔을 멈추면 반 걸음 정도 뒤 정지)
+                float wait = Mathf.Clamp(lastStepDuration * 1.5f, armSwingStepTimeRange.x, armSwingStepTimeRange.y);
+                if (now - lastStepTime > wait) swingTarget = 0f;
             }
-            else { swingPrimed = false; swingEnvelope = 0f; }
+            else { swingPrimed = false; swingTarget = 0f; }
 
-            float k = target > swingSpeed ? armSwingSmoothing : armSwingStopSmoothing;
-            swingSpeed = Mathf.Lerp(swingSpeed, target, 1f - Mathf.Exp(-k * dt));
-            if (target == 0f && swingSpeed < 0.02f) swingSpeed = 0f;
+            float k = swingTarget > swingSpeed ? armSwingSmoothing : armSwingStopSmoothing;
+            swingSpeed = Mathf.Lerp(swingSpeed, swingTarget, 1f - Mathf.Exp(-k * dt));
+            if (swingTarget == 0f && swingSpeed < 0.02f) swingSpeed = 0f;
+        }
+
+        static void ResetSwingHand(ref SwingHand h, float z, float now)
+        {
+            h.extreme = z; h.lastExtreme = z; h.lastTime = now; h.dir = 0; h.excursion = 0f; h.excursionTime = -10f;
+        }
+
+        /// <summary>손 위치를 따라 끝점을 갱신. 방향이 바뀌어 반 스윙이 끝나면 true</summary>
+        bool TrackSwingHand(ref SwingHand h, float z, float now)
+        {
+            if (h.dir == 0)
+            {
+                // 첫 방향: 시작점에서 히스테리시스 이상 움직이면 정함
+                if (Mathf.Abs(z - h.lastExtreme) > armSwingReverseHysteresis) { h.dir = z > h.lastExtreme ? 1 : -1; h.extreme = z; }
+                return false;
+            }
+            if ((h.dir > 0 && z > h.extreme) || (h.dir < 0 && z < h.extreme)) { h.extreme = z; return false; }
+            if (Mathf.Abs(z - h.extreme) < armSwingReverseHysteresis) return false;
+
+            // 방향 전환: 직전 끝점 → 이번 끝점이 반 스윙
+            float exc = Mathf.Abs(h.extreme - h.lastExtreme);
+            float dur = now - h.lastTime;
+            h.lastExtreme = h.extreme; h.lastTime = now;
+            h.dir = -h.dir; h.extreme = z;
+            if (exc < armSwingMinExcursion || dur > armSwingStepTimeRange.y * 2f) return false; // 작은 움직임·한참 멈췄다 움직임은 걸음 아님
+            h.excursion = exc; h.excursionTime = now;
+            lastStepDuration = Mathf.Clamp(dur, armSwingStepTimeRange.x, armSwingStepTimeRange.y);
+            return true;
+        }
+
+        /// <summary>한 손의 반 스윙 = 한 걸음 → 목표 속도 갱신</summary>
+        void OnHalfSwing(SwingHand h, SwingHand other, float now)
+        {
+            // 다른 손도 최근에 비슷하게 흔들었으면 양손 보행, 아니면 한 손만 흔든 것
+            bool otherSwinging = now - other.excursionTime < armSwingStepTimeRange.y * 2f && other.excursion > h.excursion * 0.4f;
+            float exc = otherSwinging ? (h.excursion + other.excursion) * 0.5f : h.excursion;
+            float step = Mathf.Clamp(armSwingStepBase + exc * armSwingStepPerExcursion, armSwingStepRange.x, armSwingStepRange.y);
+            float speed = Mathf.Min(step / lastStepDuration, armSwingTopSpeed);
+            if (!otherSwinging) speed *= armSwingOneHandFactor;
+            swingTarget = speed * armSwingTestMultiplier;
+            lastStepTime = now;
         }
 
         /// <summary>몸을 기울이거나 실제로 걸어도 충돌 캡슐이 머리 아래에 오도록</summary>
