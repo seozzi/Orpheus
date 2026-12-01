@@ -16,6 +16,8 @@ namespace OrpheusVR
     public class WalkTutorial : MonoBehaviour
     {
         public const string ImageResource = "WalkGuide/walk_guide";
+        /// <summary>애니메이션 프레임 폴더 (이름순으로 재생). 비어 있으면 정지 그림(walk_guide) 사용</summary>
+        public const string AnimResource = "WalkGuide/Anim";
 
         public OrpheusPlayer player;
         [Tooltip("머리 앞 거리 (m)")] public float distance = 1.2f;
@@ -25,18 +27,22 @@ namespace OrpheusVR
         [Tooltip("나타난 직후 이 시간 동안은 버튼 입력 무시 (손잡기 입력이 이어지지 않게)")] public float inputDelay = 1f;
         [Tooltip("손이 버튼에 이만큼 가까우면 누른 것으로 (m)")] public float pokeDistance = 0.12f;
         [Tooltip("이 속도(m/s) 이상으로 움직이면 '걷는 중'")] public float walkingSpeed = 0.35f;
+        [Tooltip("그림 애니메이션 초당 프레임 (24프레임 = 걸음 두 번 한 바퀴)")] public float animFps = 22f;
 
         public bool Closed { get; private set; }
 
         const string Title = "앞으로 걷는 법";
-        const string Body = "제자리에서 종종걸음을 걸으며\n컨트롤러를 쥔 두 팔을 걷듯이 앞뒤로 흔들면\n바라보는 방향으로 앞으로 나아갑니다.";
+        const string Body = "<color=#FFC88C><b><size=80>제자리에서</size></b></color> 종종걸음을 걸으며\n평소 걷듯이 두 팔을 앞뒤로 흔들면\n바라보는 방향으로 앞으로 나아갑니다.";
 
         Transform panel, button;
+        SpriteRenderer picture;
+        readonly List<Sprite> animFrames = new List<Sprite>();
         TextMesh buttonLabel;
         SpriteRenderer buttonSprite;
         readonly List<SpriteRenderer> sprites = new List<SpriteRenderer>();
         readonly List<TextMesh> texts = new List<TextMesh>();
         readonly Dictionary<Object, float> baseAlpha = new Dictionary<Object, float>();
+        readonly Dictionary<TextMesh, string> baseText = new Dictionary<TextMesh, string>();
         float shownAt, countdownEnd = -1f, alpha;
         Vector3 lastFeet;
         bool closing;
@@ -76,13 +82,17 @@ namespace OrpheusVR
             AddSprite("Edge", rounded, new Vector3(0f, 0f, 0.002f), new Vector2(w + 0.012f, h + 0.012f), Edge, 0, mat);
             AddSprite("Background", rounded, new Vector3(0f, 0f, 0.001f), new Vector2(w, h), Panel, 1, mat);
 
-            var tex = Resources.Load<Texture2D>(ImageResource);
+            // 애니메이션 프레임이 있으면 그것을, 없으면 정지 그림
+            var frames = Resources.LoadAll<Texture2D>(AnimResource);
+            System.Array.Sort(frames, (a, b) => string.CompareOrdinal(a.name, b.name));
+            foreach (var f in frames) animFrames.Add(Sprite.Create(f, new Rect(0, 0, f.width, f.height), new Vector2(0.5f, 0.5f), 100f));
+            var tex = frames.Length > 0 ? frames[0] : Resources.Load<Texture2D>(ImageResource);
             if (tex)
             {
-                var img = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
-                float ih = 0.31f, iw = ih * tex.width / tex.height;
+                var img = animFrames.Count > 0 ? animFrames[0] : Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                float ih = 0.34f, iw = ih * tex.width / tex.height;
                 if (iw > w - 0.08f) { iw = w - 0.08f; ih = iw * tex.height / tex.width; }
-                AddSprite("Picture", img, new Vector3(0f, 0.135f, 0f), new Vector2(iw, ih), Color.white, 2, mat);
+                picture = AddSprite("Picture", img, new Vector3(0f, 0.13f, 0f), new Vector2(iw, ih), Color.white, 2, mat);
             }
             else Debug.LogWarning("[OrpheusVR] 걷는 법 그림 없음: Resources/" + ImageResource);
 
@@ -120,6 +130,7 @@ namespace OrpheusVR
             tm.GetComponent<MeshRenderer>().sortingOrder = 30010;
             texts.Add(tm);
             baseAlpha[tm] = c.a;
+            baseText[tm] = text;
             return tm;
         }
 
@@ -172,6 +183,10 @@ namespace OrpheusVR
             float k = 1f - Mathf.Exp(-followSpeed * Time.deltaTime);
             panel.position = Vector3.Distance(panel.position, target) > 3f ? target : Vector3.Lerp(panel.position, target, k);
             Face();
+
+            // 그림 애니메이션 (닫히는 중에도 계속)
+            if (picture && animFrames.Count > 1)
+                picture.sprite = animFrames[(int)((Time.time - shownAt) * animFps) % animFrames.Count];
 
             if (closing) return;
             if (alpha < 1f) SetAlpha(Mathf.MoveTowards(alpha, 1f, Time.deltaTime / 0.5f));
@@ -232,7 +247,14 @@ namespace OrpheusVR
         {
             alpha = a;
             foreach (var s in sprites) { if (!s) continue; var c = s.color; c.a = baseAlpha[s] * a; s.color = c; }
-            foreach (var t in texts) { if (!t) continue; var c = t.color; c.a = baseAlpha[t] * a; t.color = c; }
+            foreach (var t in texts)
+            {
+                if (!t) continue;
+                var c = t.color; c.a = baseAlpha[t] * a; t.color = c;
+                // 리치 텍스트 <color=#RRGGBB>는 글자 색 알파를 무시하므로 알파를 붙여 함께 흐려지게
+                string src; if (baseText.TryGetValue(t, out src) && src.Contains("<color=#") && t != buttonLabel)
+                    t.text = System.Text.RegularExpressions.Regex.Replace(src, "<color=#([0-9A-Fa-f]{6})>", m => "<color=#" + m.Groups[1].Value + ((int)(Mathf.Clamp01(a) * 255)).ToString("X2") + ">");
+            }
         }
 
         void OnDestroy()
