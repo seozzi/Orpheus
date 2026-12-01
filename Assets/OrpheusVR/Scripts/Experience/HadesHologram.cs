@@ -41,6 +41,17 @@ namespace OrpheusVR
                 foreach (var r in chamberAnchor.GetComponentsInChildren<Renderer>())
                     if (!r.transform.IsChildOf(transform)) r.enabled = false;
             if (presence) presence.FadeTo(false, 0f);
+            if (subtitle) subtitle.SetSpeakerAnchor(speakerName, SpeakerTop);
+        }
+
+        /// <summary>하데스 대사 자막 자리: 얼굴 위. 아직 나타나기 전이면 곧 나타날 자리</summary>
+        Vector3? SpeakerTop()
+        {
+            if (!flow) return null;
+            bool chamber = flow.stage == OrpheusFlow.Stage.Intro;
+            if (shown && chamber == inChamber) return transform.position + Vector3.up * faceHeight;
+            Vector3? c = Center(chamber);
+            return c.HasValue ? c.Value + Vector3.up * faceHeight * 0.5f : (Vector3?)null;
         }
 
         void Update()
@@ -65,12 +76,15 @@ namespace OrpheusVR
 
         void Place(bool chamber)
         {
-            Vector3 center;
-            if (chamber && chamberAnchor) center = chamberAnchor.position;
-            else if (flow.player)
-                center = flow.player.HeadPosition + flow.player.HeadForwardFlat * apparitionDistance + Vector3.up * apparitionHeight;
-            else return;
-            transform.position = center - Vector3.up * faceHeight * 0.5f;
+            Vector3? center = Center(chamber);
+            if (center.HasValue) transform.position = center.Value - Vector3.up * faceHeight * 0.5f;
+        }
+
+        Vector3? Center(bool chamber)
+        {
+            if (chamber && chamberAnchor) return chamberAnchor.position;
+            if (flow.player) return flow.player.HeadPosition + flow.player.HeadForwardFlat * apparitionDistance + Vector3.up * apparitionHeight;
+            return null;
         }
     }
 }

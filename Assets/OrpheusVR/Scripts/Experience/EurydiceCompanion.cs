@@ -32,7 +32,23 @@ namespace OrpheusVR
         readonly List<Vector3> trail = new List<Vector3>();
         Coroutine routine;
 
-        void Start() => Hide(0f);
+        [Tooltip("에우리디케 대사 자막 (비우면 찾음). 그녀가 시야 안에 있을 때만 머리 위에 뜨고, 등 뒤면 정면")]
+        public OrpheusSubtitle subtitle;
+        public string speakerName = "에우리디케";
+
+        void Start()
+        {
+            Hide(0f);
+            if (!subtitle) subtitle = FindFirstObjectByType<OrpheusSubtitle>();
+            if (subtitle) subtitle.SetSpeakerAnchor(speakerName, SpeakerTop);
+        }
+
+        Vector3? SpeakerTop()
+        {
+            if (!actor || !actor.IsVisible) return null;
+            float h = actor.CurrentPose == EurydiceHologramActor.Pose.Fallen ? actor.fallenHeight : actor.standingHeight;
+            return actor.transform.position + Vector3.up * h;
+        }
 
         void Update()
         {
