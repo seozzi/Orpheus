@@ -89,6 +89,7 @@ namespace OrpheusVR.Editor
             player.rig = rig;
             player.head = centerEye;
             report.Add("플레이어: " + PlayerRoot + " (CharacterController + OVRCameraRig, 바닥 기준 추적)");
+            if (rig) OrpheusHandsSetup.Attach(rig, report);
 
             // ── 체험 흐름 ─────────────────────────────────────
             var exp = new GameObject(ExperienceRoot);
