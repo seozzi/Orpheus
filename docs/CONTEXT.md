@@ -50,6 +50,12 @@
 - `EurydiceCompanion`(Experience 폴더)이 B의 `EurydiceHologramActor`를 VR 흐름에 연결. OrpheusFlow는 캡슐 대신 이를 사용(등장·동행 2.5m·넘어짐·회복·소멸·선택 지점 뒤돌아보기=함께 남기 결말). Setup 메뉴가 `Hologram/Materials/EurydiceHologram.prefab`을 배치.
 - 에디터 Play에서 등장·동행 확인. 넘어짐 이후 구간은 미확인. `EurydiceDirector`·HologramTest 씬은 아직 그대로(정리 미정).
 
+### 영상 홀로그램 (2026-12-01)
+- 에우리디케 서 있을 때는 PNG 대신 그린 스크린 3D 애니메이션 영상 (Drive 비디오 에셋 3개 → `Hologram/Video/Eurydice_Idle·Walk·Reach.mp4`, H.264 432x1024 24fps, 캐릭터 95% 높이로 잘라 맞춤, 걷기는 다가오며 커지는 것을 프레임별로 보정, 서기·걷기는 끝-처음 크로스페이드 루프).
+- `HologramVideoSource`(프리팹 루트): VideoPlayer → 원본 RT → `Hidden/OrpheusVR/Hologram Chroma Key`(초록 우세도 키 + 스필 억제, 두 영상 섞기) Blit → 밉 있는 Output. `EurydiceHologramActor.video`가 있으면 Standing 포즈에 Output 사용 → 기존 Hologram Character 셰이더 효과 그대로. 넘어짐은 PNG.
+- 동작: 보는 사람 쪽으로 움직이면 걷기(속도 맞춰 재생), 멈추면 서기, `EurydiceCompanion.Reach()` 손 내밀기(S1 손잡기, 재회, 함께 남기).
+- 하데스·정령은 아직 PNG (영상 없음). 같은 부품으로 영상만 추가하면 됨.
+
 ### 겹치는 부분
 회전 판정, 상실 처리, 선택 분기, 자막이 A·B 양쪽에 있음. B는 VR 리그가 아닌 `OrpheusCaveExperience`(데스크톱 카메라)에 묶여 있음.
 

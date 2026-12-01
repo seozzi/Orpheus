@@ -108,6 +108,11 @@ namespace OrpheusVR
             SetupFootsteps();
             SetupAmbience();
 
+            Debug.Log("[OrpheusSoundscape] 시작: 앰비언스 지점 " + emitters.Count + "개, 발걸음 클립 " + (footstepClips != null ? footstepClips.Length : 0)
+                      + "개, 앰비언스 " + (ambienceClip ? ambienceClip.name + "(" + ambienceClip.loadState + ")" : "없음")
+                      + ", 리스너 " + (FindFirstObjectByType<AudioListener>() ? FindFirstObjectByType<AudioListener>().name : "없음")
+                      + ", 스페이셜라이저 " + AudioSettings.GetSpatializerPluginName());
+
             lyreSource = MakeSource("Lyre", transform, 1f, false);
             lyreSource.minDistance = 1.5f; lyreSource.maxDistance = 25f;
             stoneSource = MakeSource("StoneMelody", transform, 1f, true);

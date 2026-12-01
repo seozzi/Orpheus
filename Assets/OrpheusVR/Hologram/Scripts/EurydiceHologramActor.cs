@@ -10,6 +10,8 @@ namespace OrpheusVR.Hologram
         public MeshRenderer image;
         public Texture2D standing, fallen;
         public float standingHeight=1.75f, fallenHeight=1.12f;
+        [Tooltip("있으면 서 있을 때 PNG 대신 그린 스크린 영상(크로마키)을 씀. 넘어짐은 PNG")]
+        public HologramVideoSource video;
         public Pose CurrentPose {get;private set;}
         public float Dissolve {get;private set;}=1;
         public float Opacity {get;private set;}=.7f;
@@ -25,17 +27,25 @@ namespace OrpheusVR.Hologram
         }
         public void SetPose(Pose pose)
         {
-            CurrentPose=pose;var tex=pose==Pose.Standing?standing:fallen;
+            CurrentPose=pose;Texture tex=pose==Pose.Standing?standing:fallen;
             float height=pose==Pose.Standing?standingHeight:fallenHeight;
-            image.transform.localScale=new Vector3(height*tex.width/tex.height,height,1);
+            float aspect=(float)tex.width/tex.height;
+            if(pose==Pose.Standing&&video&&video.Output){tex=video.Output;aspect=video.Aspect;}
+            image.transform.localScale=new Vector3(height*aspect,height,1);
             if(block==null)block=new MaterialPropertyBlock();
             image.GetPropertyBlock(block);block.SetTexture("_MainTex",tex);image.SetPropertyBlock(block);
+            UpdateVideo();
         }
         public void SetDissolve(float amount)
         {
             Dissolve=Mathf.Clamp01(amount);if(block==null)block=new MaterialPropertyBlock();
             image.GetPropertyBlock(block);block.SetFloat("_Dissolve",Dissolve);block.SetFloat("_Opacity",Opacity);image.SetPropertyBlock(block);
+            UpdateVideo();
         }
+        /// <summary>보이고 서 있을 때만 영상 디코딩</summary>
+        void UpdateVideo(){if(video)video.SetActive(CurrentPose==Pose.Standing&&Dissolve<.999f);}
+        /// <summary>손 내밀기 동작 (영상이 있을 때)</summary>
+        public void PlayReach(){if(video&&CurrentPose==Pose.Standing)video.PlayReach();}
         public void SetOpacity(float value){Opacity=value;SetDissolve(Dissolve);}
         public void Fade(bool visible,float seconds=.8f)
         {

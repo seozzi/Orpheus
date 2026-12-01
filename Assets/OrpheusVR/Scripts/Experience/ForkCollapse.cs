@@ -1,0 +1,333 @@
+using System.Collections;
+using UnityEngine;
+
+namespace OrpheusVR
+{
+    /// <summary>
+    /// S2-2 갈림길의 왼쪽 길(막다른 길) 연출.
+    /// 처음에는 왼쪽 길이 열린 길처럼 보이게 하고(입구 기둥을 숨기고 희미한 빛·반딧불로 유인),
+    /// 플레이어가 왼쪽 길로 몇 걸음 들어가면 앞쪽 천장이 무너져(바위·먼지·굉음·진동) 길이 막힘.
+    /// 그 순간 에우리디케가 "뒤로 돌아와!"라고 외치고, 뒷걸음 모드가 켜짐:
+    /// 팔 흔들기(제자리 걷기) 동작은 앞뒤 구분이 없으므로, 갈림길로 돌아갈 때까지 걷는 방향을 뒤로 뒤집음.
+    /// 갈림길(본선)로 돌아오면 뒷걸음 모드를 끄고 오른쪽 길 안내 불빛을 켬.
+    /// 참조는 Setup 메뉴(OrpheusForkCollapseSetup)가 연결. OrpheusFlow의 기존 막다른 길 안내는 이 부품이 대신함.
+    /// </summary>
+    public class ForkCollapse : MonoBehaviour
+    {
+        [Header("시스템")]
+        public OrpheusPlayer player;
+        public OrpheusRoute route;
+        public OrpheusSubtitle subtitle;
+        public OrpheusFlow flow;
+        [Tooltip("비우면 flow.eurydice")]
+        public EurydiceCompanion eurydice;
+
+        [Header("길 모양")]
+        [Tooltip("갈림길 지점 (막다른 가지의 시작)")]
+        public Transform fork;
+        [Tooltip("낙석이 쌓일 지점 (막다른 가지 위, 갈림길에서 몇 걸음 안쪽)")]
+        public Transform collapsePoint;
+        [Tooltip("이 거리(m, 수평)까지 낙석 지점에 다가가면 무너짐")]
+        public float triggerDistance = 3.2f;
+        [Tooltip("시작할 때 숨기는 오브젝트 (왼쪽 입구를 막아 보이게 하던 기둥 등)")]
+        public GameObject[] hideAtStart;
+        [Tooltip("시작할 때 켜 두는 유인 빛·반딧불. 무너지면 꺼짐")]
+        public GameObject lure;
+        [Tooltip("낙석 때 꺼지는 유인 빛")]
+        public Light lureLight;
+        [Tooltip("돌아온 뒤 켜는 오른쪽 길 안내 (비우면 flow.alternateGuide)")]
+        public GameObject alternateGuide;
+
+        [Header("낙석")]
+        public Mesh[] rockMeshes;
+        public Material rockMaterial;
+        public Material dustMaterial;
+        [Tooltip("막는 바위 수")]
+        public int rockCount = 11;
+        [Tooltip("통로를 가로지르는 폭 (m)")]
+        public float wallWidth = 7f;
+        [Tooltip("바위 크기 범위 (m)")]
+        public Vector2 rockSize = new Vector2(1.1f, 2.0f);
+        [Tooltip("바닥에서 천장을 못 찾을 때 바위가 떨어지기 시작하는 높이 (m)")]
+        public float dropHeight = 4f;
+        [Tooltip("비우면 소리를 즉석에서 합성 (우르르 + 바위 깨지는 소리)")]
+        public AudioClip rockfallClip;
+        [Range(0f, 1f)] public float rockfallVolume = 1f;
+
+        [Header("대사")]
+        public string eurydiceLine = "오르페우스, 길이 무너지고 있어! 뒤로 돌아와!";
+        public string hintLine = "(뒤돌아보지 말고, 그대로 팔을 흔들면 뒷걸음질로 걸어요)";
+        public string lostHintLine = "(길이 막혔다. 뒤돌아보지 말고 팔을 흔들어 뒷걸음질로 갈림길까지 돌아가자)";
+        public string returnedLine = "(갈림길로 돌아왔다. 다른 길에 불이 들어온다)";
+
+        [Header("상태 (읽기 전용)")]
+        public bool collapsed;
+        public bool backstepping;
+        public bool returned;
+
+        const string EURY = "에우리디케", NARR = "";
+        AudioSource source;
+        Vector3 floorAtCollapse;
+        Vector3 forkDir; // 낙석 지점 → 갈림길 (수평, 정규화). 뒷걸음질 방향
+
+        void Start()
+        {
+            if (!eurydice && flow) eurydice = flow.eurydice;
+            if (!alternateGuide && flow) alternateGuide = flow.alternateGuide;
+            if (flow) flow.guideShown = true; // 기존 '막다른 끝에서 안내' 대신 이 부품이 처리
+            if (hideAtStart != null) foreach (var go in hideAtStart) if (go) go.SetActive(false);
+            if (lure) lure.SetActive(true);
+
+            if (collapsePoint)
+            {
+                floorAtCollapse = FloorBelow(collapsePoint.position);
+                Vector3 d = (fork ? fork.position : transform.position) - collapsePoint.position; d.y = 0f;
+                forkDir = d.sqrMagnitude > 1e-4f ? d.normalized : Vector3.back;
+            }
+            source = gameObject.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.spatialBlend = 1f;
+            source.minDistance = 3f;
+            source.maxDistance = 30f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.dopplerLevel = 0f;
+            if (!rockfallClip) rockfallClip = SynthRockfall();
+        }
+
+        void Update()
+        {
+            if (!player || !collapsePoint || returned) return;
+            Vector3 feet = player.FeetPosition;
+
+            if (!collapsed)
+            {
+                if (Flat(feet - collapsePoint.position) < triggerDistance && (!route || route.InDeadEnd(feet)))
+                    StartCoroutine(Collapse());
+                return;
+            }
+
+            if (backstepping)
+            {
+                // 에우리디케는 내 등 뒤(갈림길 쪽)에서 같이 물러남
+                if (eurydice && eurydice.Following) eurydice.behindOverride = forkDir;
+                bool back = route ? !route.InDeadEnd(feet) && Flat(feet - collapsePoint.position) > triggerDistance + 1f
+                                  : Flat(feet - collapsePoint.position) > triggerDistance + 4f;
+                if (back) Return();
+            }
+        }
+
+        IEnumerator Collapse()
+        {
+            collapsed = true;
+            if (eurydice) eurydice.behindOverride = forkDir; // 무너지는 순간에도 등 뒤에 있게
+
+            // 먼저 천장에서 돌가루·잔돌이 떨어지고 우르르 소리
+            source.transform.position = floorAtCollapse + Vector3.up * 2f;
+            source.clip = rockfallClip;
+            source.volume = rockfallVolume;
+            source.Play();
+            player.Haptic(0.35f, 0.5f);
+            Vector3 ceiling = CeilingAbove(floorAtCollapse);
+            Dust(ceiling - Vector3.up * 0.3f, 25, 0.25f, 0.6f, new Color(.45f, .42f, .38f, .7f), true);
+            yield return new WaitForSeconds(0.5f);
+
+            // 바위가 쏟아져 통로를 막음 (헤드셋 흔들기 대신 진동)
+            if (lureLight) StartCoroutine(FlickerOut(lureLight, 1.2f));
+            player.Haptic(1f, 1.6f);
+            Vector3 across = Vector3.Cross(Vector3.up, forkDir).normalized;
+            var pile = new GameObject("Rockfall pile").transform;
+            pile.SetParent(transform, false);
+            for (int i = 0; i < rockCount; i++)
+            {
+                float t = rockCount > 1 ? (float)i / (rockCount - 1) : 0.5f;
+                float layer = i % 3 == 2 ? 1f : 0f; // 셋 중 하나는 위에 얹힘
+                Vector3 p = floorAtCollapse + across * ((t - 0.5f) * wallWidth + Random.Range(-0.3f, 0.3f))
+                            - forkDir * Random.Range(0.1f, 1.0f);
+                float size = Random.Range(rockSize.x, rockSize.y) * (layer > 0f ? 0.8f : 1f);
+                Vector3 rest = FloorBelow(p + Vector3.up * 1.5f) + Vector3.up * (size * 0.35f + layer * size * 0.7f);
+                StartCoroutine(FallRock(pile, rest, size, Mathf.Min(ceiling.y - 0.3f, rest.y + dropHeight), Random.Range(0f, 0.9f) + layer * 0.35f));
+            }
+            // 통과 못 하게 보이지 않는 벽
+            var wall = new GameObject("Rockfall blocker");
+            wall.transform.SetParent(pile, false);
+            wall.transform.position = floorAtCollapse + Vector3.up * 2f - forkDir * 0.5f;
+            wall.transform.rotation = Quaternion.LookRotation(forkDir, Vector3.up);
+            var box = wall.AddComponent<BoxCollider>();
+            box.size = new Vector3(wallWidth + 2f, 4f, 1.6f);
+
+            yield return new WaitForSeconds(0.35f);
+            if (subtitle)
+            {
+                subtitle.Clear();
+                bool withHer = flow ? !flow.lost : eurydice != null;
+                if (withHer) { subtitle.Say(EURY, eurydiceLine); subtitle.Say(NARR, hintLine); }
+                else subtitle.Say(NARR, lostHintLine);
+            }
+            // 떨어지고 나서 뒷걸음 모드
+            backstepping = true;
+            player.reverseWalk = true;
+            yield return new WaitForSeconds(0.9f);
+            Dust(floorAtCollapse + Vector3.up * 0.8f, 60, 1.2f, 2.6f, new Color(.5f, .47f, .42f, .55f), false);
+            if (lure) lure.SetActive(false);
+        }
+
+        void Return()
+        {
+            backstepping = false;
+            returned = true;
+            player.reverseWalk = false;
+            if (eurydice) eurydice.behindOverride = null;
+            if (alternateGuide) alternateGuide.SetActive(true);
+            if (subtitle) subtitle.Say(NARR, returnedLine);
+            player.Haptic(0.25f, 0.3f);
+        }
+
+        void OnDisable()
+        {
+            if (player) player.reverseWalk = false;
+            if (eurydice) eurydice.behindOverride = null;
+        }
+
+        IEnumerator FallRock(Transform parent, Vector3 rest, float size, float startY, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            var go = new GameObject("Fallen rock");
+            go.transform.SetParent(parent, false);
+            go.transform.localScale = new Vector3(size, size * Random.Range(0.7f, 1f), size * Random.Range(0.8f, 1.1f));
+            go.AddComponent<MeshFilter>().sharedMesh = rockMeshes != null && rockMeshes.Length > 0 ? rockMeshes[Random.Range(0, rockMeshes.Length)] : null;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = rockMaterial;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Quaternion spin = Random.rotation, end = Quaternion.Euler(Random.Range(-20f, 20f), Random.Range(0f, 360f), Random.Range(-20f, 20f));
+            Vector3 start = new Vector3(rest.x, Mathf.Max(startY, rest.y + 0.5f), rest.z);
+            float fall = Mathf.Sqrt(2f * (start.y - rest.y) / 9.81f), t = 0f;
+            while (t < fall)
+            {
+                t += Time.deltaTime;
+                float k = Mathf.Clamp01(t / fall);
+                go.transform.position = Vector3.Lerp(start, rest, k * k);
+                go.transform.rotation = Quaternion.Slerp(spin, end, k);
+                yield return null;
+            }
+            go.transform.SetPositionAndRotation(rest, end);
+            Dust(rest - Vector3.up * size * 0.3f, 10, 0.5f, 1.4f, new Color(.5f, .47f, .42f, .5f), false);
+            // 작게 튕김
+            Vector3 up = rest + Vector3.up * size * 0.08f;
+            for (t = 0f; t < 0.18f; t += Time.deltaTime)
+            {
+                float k = t / 0.18f;
+                go.transform.position = Vector3.Lerp(rest, up, Mathf.Sin(k * Mathf.PI));
+                yield return null;
+            }
+            go.transform.position = rest;
+        }
+
+        IEnumerator FlickerOut(Light l, float seconds)
+        {
+            float start = l.intensity, t = 0f;
+            while (t < seconds)
+            {
+                t += Time.deltaTime;
+                l.intensity = start * (1f - t / seconds) * (Random.value > 0.3f ? 1f : 0.2f);
+                yield return null;
+            }
+            l.intensity = 0f;
+            l.enabled = false;
+        }
+
+        /// <summary>한 번 터지고 사라지는 먼지 (파티클 수 적게)</summary>
+        void Dust(Vector3 at, int count, float minSize, float maxSize, Color color, bool falling)
+        {
+            var go = new GameObject(falling ? "Falling grit" : "Rock dust");
+            go.transform.SetParent(transform, false);
+            go.transform.position = at;
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = false;
+            main.duration = 0.5f;
+            main.startLifetime = falling ? new ParticleSystem.MinMaxCurve(0.8f, 1.2f) : new ParticleSystem.MinMaxCurve(2.5f, 4f);
+            main.startSpeed = falling ? new ParticleSystem.MinMaxCurve(0f, 0.3f) : new ParticleSystem.MinMaxCurve(0.4f, 1.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(minSize, maxSize);
+            main.startColor = color;
+            main.gravityModifier = falling ? 0.6f : -0.02f;
+            main.maxParticles = count;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.stopAction = ParticleSystemStopAction.Destroy;
+            var em = ps.emission;
+            em.rateOverTime = 0f;
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)count) });
+            var shape = ps.shape;
+            shape.shapeType = falling ? ParticleSystemShapeType.Box : ParticleSystemShapeType.Sphere;
+            if (falling) shape.scale = new Vector3(wallWidth, 0.2f, 1.5f); else shape.radius = 0.8f;
+            if (falling) go.transform.rotation = Quaternion.LookRotation(forkDir, Vector3.up);
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var sz = ps.sizeOverLifetime;
+            sz.enabled = !falling;
+            sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 1.6f));
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = dustMaterial;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ps.Play();
+        }
+
+        static Vector3 FloorBelow(Vector3 p)
+        {
+            return Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 6f, ~0, QueryTriggerInteraction.Ignore) ? hit.point : p;
+        }
+
+        Vector3 CeilingAbove(Vector3 floor)
+        {
+            return Physics.Raycast(floor + Vector3.up * 0.3f, Vector3.up, out RaycastHit hit, dropHeight + 2f, ~0, QueryTriggerInteraction.Ignore)
+                ? hit.point : floor + Vector3.up * dropHeight;
+        }
+
+        static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
+
+        /// <summary>낙석 소리 합성: 낮은 우르르(갈색 잡음) + 바위 깨지는 소리 여러 번. 녹음 소리가 생기면 rockfallClip에 넣으면 됨</summary>
+        static AudioClip SynthRockfall()
+        {
+            const int rate = 44100;
+            const float seconds = 4f;
+            int n = (int)(rate * seconds);
+            var data = new float[n];
+            var rng = new System.Random(7);
+            float brown = 0f, low = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / rate;
+                float white = (float)rng.NextDouble() * 2f - 1f;
+                brown = Mathf.Clamp(brown + white * 0.02f, -1f, 1f) * 0.998f;
+                low += (brown - low) * 0.05f;
+                float env = Mathf.Clamp01(t / 0.4f) * Mathf.Exp(-Mathf.Max(0f, t - 1.2f) * 1.2f);
+                data[i] = low * 6f * env;
+            }
+            // 바위가 부딪치는 소리: 짧고 거친 잡음 덩어리
+            for (int k = 0; k < 16; k++)
+            {
+                float at = 0.5f + (float)rng.NextDouble() * 1.8f;
+                float amp = 0.25f + (float)rng.NextDouble() * 0.45f;
+                float decay = 18f + (float)rng.NextDouble() * 25f;
+                int start = (int)(at * rate), len = (int)(0.35f * rate);
+                float lp = 0f;
+                for (int j = 0; j < len && start + j < n; j++)
+                {
+                    float w = (float)rng.NextDouble() * 2f - 1f;
+                    lp += (w - lp) * 0.25f;
+                    data[start + j] += lp * amp * Mathf.Exp(-j / (float)rate * decay);
+                }
+            }
+            float peak = 0f;
+            for (int i = 0; i < n; i++) peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+            if (peak > 0.95f) for (int i = 0; i < n; i++) data[i] *= 0.95f / peak;
+            var clip = AudioClip.Create("Rockfall (synth)", n, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+    }
+}

@@ -7,7 +7,7 @@ namespace OrpheusVR
 {
     /// <summary>
     /// 오르페우스(플레이어) 리그. OVRCameraRig 부모에 붙고 CharacterController로 동굴 바닥·경사를 따라 이동.
-    /// 헤드셋: 양팔 흔들기로 앞으로 걷기(흔드는 속도에 비례, 머리 정면 방향), 왼손 스틱 보조 이동(뒤로 당기면 뒷걸음질),
+    /// 헤드셋: 양팔 흔들기로 앞으로 걷기(흔들면 기본 속도로 걷고 세게 흔들면 조금 빨라짐, 머리 정면 방향), 왼손 스틱 보조 이동(뒤로 당기면 뒷걸음질),
     /// 오른손 스틱 스냅 회전, A 또는 오른손 트리거 상호작용.
     /// 에디터 데스크톱 미리보기(헤드셋 없음): WASD 이동, 마우스 오른쪽 드래그 시점, E 상호작용.
     /// </summary>
@@ -25,6 +25,8 @@ namespace OrpheusVR
         public float snapAngle = 30f;
         [Range(0f, 0.9f)] public float deadZone = 0.2f;
         public bool locomotionEnabled = true;
+        [Tooltip("뒷걸음 모드: 팔 흔들기·앞으로 이동 입력이 모두 뒤로 걷기가 됨 (S2-2 낙석 후 ForkCollapse가 켜고 끔)")]
+        public bool reverseWalk;
 
         [Header("Arm swing (팔 흔들기 이동)")]
         public bool armSwingEnabled = true;
@@ -32,9 +34,12 @@ namespace OrpheusVR
         public bool armSwingRequireGrip = false;
         [Tooltip("이보다 느린 팔 움직임(앞뒤 성분, m/s)은 무시")]
         public float armSwingMinSpeed = 0.35f;
-        [Tooltip("팔 흔드는 속도 → 걷는 속도 배율")]
-        public float armSwingGain = 1.2f;
-        public float armSwingMaxSpeed = 2.0f;
+        [Tooltip("흔들기가 인정되면 바로 나오는 기본 걷기 속도 (m/s). 작게 흔들어도 이 속도로 걸음")]
+        public float armSwingBaseSpeed = 1.5f;
+        [Tooltip("기본 속도 위로, 팔을 더 세게 흔들수록 추가되는 속도 배율. 작을수록 크게 휘저어도 속도 차이가 적음")]
+        public float armSwingSpeedGain = 0.3f;
+        [Tooltip("팔 흔들기 최고 속도 (m/s)")]
+        public float armSwingTopSpeed = 2.1f;
         [Tooltip("한 손만 움직일 때 인정 비율 (양손이 서로 반대로 흔들리면 1)")]
         [Range(0f, 1f)] public float armSwingOneHandFactor = 0.3f;
         [Tooltip("속도가 따라가는 빠르기. 클수록 즉각 반응, 작을수록 부드러움")]
@@ -47,6 +52,8 @@ namespace OrpheusVR
         [Header("Desktop preview")]
         public float desktopEyeHeight = 1.6f;
         public float mouseSensitivity = 0.12f;
+        [Tooltip("데스크톱 미리보기: ←/→ 키 회전 속도(도/초)")]
+        public float keyTurnSpeed = 90f;
 
         [Header("Interaction")]
         [Tooltip("손이 이 거리 안에 들어오면 버튼 없이도 닿은 것으로 판정 (m)")]
@@ -133,6 +140,8 @@ namespace OrpheusVR
                 {
                     move.x = (kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0);
                     move.y = (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0);
+                    float turn = (kb.rightArrowKey.isPressed ? 1 : 0) - (kb.leftArrowKey.isPressed ? 1 : 0);
+                    if (turn != 0f) transform.Rotate(0f, turn * keyTurnSpeed * Time.deltaTime, 0f);
                 }
                 var mouse = Mouse.current;
                 if (mouse != null && mouse.rightButton.isPressed)
@@ -144,6 +153,8 @@ namespace OrpheusVR
                 }
             }
 
+            // 뒷걸음 모드: 앞으로 가려는 입력도 뒤로 (팔 흔들기와 같은 느낌으로 미리보기)
+            if (reverseWalk) move.y = -Mathf.Abs(move.y);
             Vector3 velocity = Vector3.zero;
             if (locomotionEnabled && move.magnitude > deadZone)
             {
@@ -157,7 +168,8 @@ namespace OrpheusVR
             if (locomotionEnabled && swingSpeed > 0.01f)
             {
                 // 스틱과 함께 쓰면 큰 쪽을 따름 (더해서 과속하지 않게)
-                Vector3 swing = HeadForwardFlat * swingSpeed;
+                // 제자리 팔 흔들기는 앞뒤 구분이 없으므로 뒷걸음 모드에서는 머리 반대 방향으로 걸음
+                Vector3 swing = HeadForwardFlat * (reverseWalk ? -swingSpeed : swingSpeed);
                 if (swing.sqrMagnitude > velocity.sqrMagnitude) velocity = swing;
             }
             fallSpeed = body.isGrounded ? -1f : fallSpeed - 9.81f * Time.deltaTime;
@@ -198,7 +210,7 @@ namespace OrpheusVR
                     }
                     else swingEnvelope = 0f;
                     if (swingEnvelope > armSwingMinSpeed)
-                        target = Mathf.Min((swingEnvelope - armSwingMinSpeed) * armSwingGain + 0.3f, armSwingMaxSpeed);
+                        target = Mathf.Min(armSwingBaseSpeed + (swingEnvelope - armSwingMinSpeed) * armSwingSpeedGain, armSwingTopSpeed);
                 }
                 lastLeftLocal = l; lastRightLocal = r;
                 swingPrimed = true;
