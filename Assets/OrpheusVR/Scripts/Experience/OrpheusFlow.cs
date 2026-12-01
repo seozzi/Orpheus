@@ -25,6 +25,8 @@ namespace OrpheusVR
         public Transform spawn;
         public Transform hades;
         public Transform eurydiceEnter;
+        [Tooltip("에우리디케가 나타나는 자리: 시선 앞 거리 / 왼쪽 거리 (m). 플레이어 시선 기준 앞쪽 왼쪽에 고정")]
+        public float eurydiceEnterAhead = 2.0f, eurydiceEnterLeft = 0.75f;
         public Transform handhold;
         [Tooltip("에우리디케 2D 홀로그램 (EurydiceHologram 프리팹 + EurydiceCompanion)")]
         public EurydiceCompanion eurydice;
@@ -120,7 +122,9 @@ namespace OrpheusVR
             // 에우리디케 등장: 플레이어는 아직 걷는 법을 모르므로 그녀가 스르르 다가와 손 닿는 거리에서 멈춤
             if (eurydice)
             {
-                Vector3 from = eurydiceEnter ? eurydiceEnter.position : player.FeetPosition + player.HeadForwardFlat * 3f;
+                // 시야 앞쪽 왼쪽에서 나타나 짧게 걸어옴 (헤드셋 피드백: 걷는 거리가 길어 빨라 보였음)
+                Vector3 fwd = player.HeadForwardFlat, left = -Vector3.Cross(Vector3.up, fwd);
+                Vector3 from = player.FeetPosition + fwd * eurydiceEnterAhead + left * eurydiceEnterLeft;
                 Vector3 stop = EurydiceStopPoint(from);
                 yield return new WaitForSeconds(eurydice.Approach(from, stop));
                 // 손잡는 자리를 그녀와 나 사이, 손 높이로 옮김
