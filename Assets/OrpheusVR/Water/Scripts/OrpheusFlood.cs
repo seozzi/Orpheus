@@ -52,7 +52,7 @@ namespace OrpheusVR
             new Crack { z = 74f, height = 0f, side = 0, power = 0.9f, delay = 1.6f },
         };
         public float jetSpeed = 5.2f;
-        public int jetRate = 150;
+        public int jetRate = 300;
 
         [Header("떨어지는 돌")]
         public int rocksAtCrack = 10;
@@ -204,9 +204,14 @@ namespace OrpheusVR
             phase = Phase.Rising;
             t0 = Time.time;
             float feet = FloorUnderPlayer();
+            // 플레이어가 침수 구간 밖에 있으면(디버그 점프 등) 원래 수면 기준으로
+            Vector3 fp = flow.player ? flow.player.FeetPosition : Vector3.zero;
+            if (!flow.player || fp.x < boundsMin.x || fp.x > boundsMax.x || fp.z < boundsMin.y || fp.z > boundsMax.y || feet < waterBase - 1f)
+                feet = waterBase + 0.55f;
             startLevel = Mathf.Max(waterBase, feet - 0.3f);
             surgeLevel = feet + surgeDepth;
             maxLevel = Mathf.Min(waterBase + flow.floodRise, feet + chestDepth);
+            surgeLevel = Mathf.Max(surgeLevel, startLevel + 0.3f);
             maxLevel = Mathf.Max(maxLevel, surgeLevel);
             level = startLevel;
 
@@ -250,7 +255,9 @@ namespace OrpheusVR
                 foam = Mathf.Lerp(0.7f, 0.35f, u);
             }
             // 눈높이 안전 상한 (서 있는 눈높이 기준, 쪼그려도 물이 내려가지 않게)
-            float cap = FloorUnderPlayer() + standEye - headClearance;
+            Vector3 hp = flow.player ? flow.player.FeetPosition : Vector3.zero;
+            bool inZone = flow.player && hp.x >= boundsMin.x && hp.x <= boundsMax.x && hp.z >= boundsMin.y && hp.z <= boundsMax.y;
+            float cap = inZone ? FloorUnderPlayer() + standEye - headClearance : float.MaxValue;
             target = Mathf.Min(target, Mathf.Max(cap, surgeLevel - 0.2f));
             level = target < level ? Mathf.MoveTowards(level, target, 0.6f * dt) : target;
 
@@ -635,19 +642,19 @@ namespace OrpheusVR
 
         ParticleSystem MakeStream(Transform root, bool ceiling, float power)
         {
-            var ps = NewSystem(root, "Stream", Mathf.RoundToInt(260 * power));
+            var ps = NewSystem(root, "Stream", Mathf.RoundToInt(450 * power));
             var main = ps.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 1.5f);
             float sp = jetSpeed * power * (ceiling ? 0.25f : 1f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(sp * 0.85f, sp * 1.1f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.1f, 0.26f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.16f);
             main.gravityModifier = 1f;
-            main.startColor = Grad(new Color(0.75f, 0.95f, 1f, 0.55f), new Color(0.45f, 0.85f, 0.9f, 0.4f));
+            main.startColor = Grad(new Color(0.8f, 0.95f, 1f, 0.45f), new Color(0.5f, 0.8f, 0.85f, 0.3f));
             var sh = ps.shape; sh.enabled = true;
             sh.shapeType = ParticleSystemShapeType.Cone;
             sh.angle = ceiling ? 4f : 7f; sh.radius = ceiling ? 0.55f : 0.22f;
             DieOnWater(ps);
-            var sol = ps.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.7f, 1f, 2.6f));
+            var sol = ps.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.8f, 1f, 1.8f));
             var col = ps.colorOverLifetime; col.enabled = true; col.color = FadeGradient(0.05f, 0.75f, 1f);
             var noise = ps.noise; noise.enabled = true; noise.strength = 0.35f; noise.frequency = 1.2f; noise.quality = ParticleSystemNoiseQuality.Low;
             var r = ps.GetComponent<ParticleSystemRenderer>();
@@ -664,12 +671,14 @@ namespace OrpheusVR
             main.loop = false;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.4f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(2f, 6f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.15f, 0.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.2f);
             main.gravityModifier = 0.8f;
-            main.startColor = Grad(new Color(0.85f, 0.97f, 1f, 0.7f), new Color(0.35f, 0.4f, 0.42f, 0.6f)); // 물보라 + 돌먼지
+            main.startColor = Grad(new Color(0.85f, 0.97f, 1f, 0.6f), new Color(0.55f, 0.62f, 0.64f, 0.35f)); // 물보라 + 옅은 돌먼지
             var sh = ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 45f; sh.radius = 0.3f;
             var col = ps.colorOverLifetime; col.enabled = true; col.color = FadeGradient(0.02f, 0.5f, 1f);
             var sol = ps.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 2f));
+            var r = ps.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.06f; r.lengthScale = 1.3f;
             return ps;
         }
 
