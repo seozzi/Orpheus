@@ -27,8 +27,10 @@ namespace OrpheusVR
 
         [Header("동굴 앰비언스")]
         public AudioClip ambienceClip;
-        [Tooltip("모든 곳에서 깔리는 약한 2D 바닥 소리")]
-        [Range(0f, 1f)] public float bedVolume = 0.18f;
+        [Tooltip("모든 곳에서 깔리는 2D 바닥 소리 (동굴 어디서나 항상 들림, 침실에서는 동굴과 함께 꺼짐)")]
+        [Range(0f, 1f)] public float bedVolume = 1f;
+        [Tooltip("배경음을 이 시각(초)부터 재생 (앞부분이 너무 조용함)")]
+        public float bedStartTime = 20f;
         [Tooltip("통로 벽에 붙는 3D 소리 지점 볼륨")]
         [Range(0f, 1f)] public float emitterVolume = 0.55f;
         [Tooltip("경유점 몇 개마다 3D 지점을 하나 둘지")]
@@ -36,8 +38,8 @@ namespace OrpheusVR
         [Tooltip("통로 중심에서 벽 쪽으로 밀어내는 거리 (m), 좌우 번갈아")]
         public float emitterSideOffset = 2.2f;
         public float emitterHeight = 2.4f;
-        public float emitterMinDistance = 1.5f;
-        public float emitterMaxDistance = 11f;
+        public float emitterMinDistance = 4f;
+        public float emitterMaxDistance = 25f;
         [Tooltip("지점마다 피치를 조금씩 달리해 같은 소리가 겹쳐 들리지 않게")]
         public Vector2 emitterPitchRange = new Vector2(0.9f, 1.04f);
         [Tooltip("동굴 잔향 (Unity AudioReverbZone, 경유점마다 구)")]
@@ -48,7 +50,13 @@ namespace OrpheusVR
         [Tooltip("침수 중 앰비언스를 키우는 배율")]
         public float floodAmbienceBoost = 1.35f;
         [Tooltip("리라 연주 직후 잠깐 앰비언스를 낮추는 정도 (정령이 조용해짐)")]
-        [Range(0f, 1f)] public float lyreDuck = 0.45f;
+        [Range(0f, 1f)] public float lyreDuck = 0.25f;
+
+        [Header("공간 음향 (Meta XR Audio)")]
+        [Tooltip("3D 소리에 더하는 공간 음향 플러그인 게인 (dB, 0~20). Unity 볼륨 1보다 크게 키울 때")]
+        public float spatialGainDb = 9f;
+        [Tooltip("동굴 3D 앰비언스 지점에 더하는 게인 (dB)")]
+        public float emitterGainDb = 6f;
 
         [Header("리라")]
         [Tooltip("S2-1에서 리라를 집어 연주할 때")]
@@ -71,6 +79,8 @@ namespace OrpheusVR
         public float stoneNoteStagger = 0.35f;
 
         AudioSource bed, lyreSource, stoneSource, hintSource;
+        readonly Dictionary<AudioSource, float> gains = new Dictionary<AudioSource, float>();
+        float nextGainApply;
         readonly List<AudioSource> emitters = new List<AudioSource>();
         readonly List<float> emitterBase = new List<float>();
         bool wasLyre, wasFlooding, wasDrained, endingPlayed;
@@ -107,6 +117,9 @@ namespace OrpheusVR
 
             SetupFootsteps();
             SetupAmbience();
+            // 전체 최종 증폭 (퀘스트 스피커에서 너무 작게 들리는 문제)
+            var listener = FindFirstObjectByType<AudioListener>();
+            if (listener && !listener.GetComponent<OrpheusMasterGain>()) listener.gameObject.AddComponent<OrpheusMasterGain>();
 
             Debug.Log("[OrpheusSoundscape] 시작: 앰비언스 지점 " + emitters.Count + "개, 발걸음 클립 " + (footstepClips != null ? footstepClips.Length : 0)
                       + "개, 앰비언스 " + (ambienceClip ? ambienceClip.name + "(" + ambienceClip.loadState + ")" : "없음")
@@ -114,11 +127,31 @@ namespace OrpheusVR
                       + ", 스페이셜라이저 " + AudioSettings.GetSpatializerPluginName());
 
             lyreSource = MakeSource("Lyre", transform, 1f, false);
-            lyreSource.minDistance = 1.5f; lyreSource.maxDistance = 25f;
+            lyreSource.minDistance = 3f; lyreSource.maxDistance = 30f;
             stoneSource = MakeSource("StoneMelody", transform, 1f, true);
-            stoneSource.minDistance = 2f; stoneSource.maxDistance = 25f;
+            stoneSource.minDistance = 4f; stoneSource.maxDistance = 30f;
             hintSource = MakeSource("LyreHint", transform, 1f, false);
-            hintSource.minDistance = 1f; hintSource.maxDistance = lyreHintRange + 4f;
+            hintSource.minDistance = 3f; hintSource.maxDistance = lyreHintRange + 8f;
+            StartCoroutine(DiagnoseOutput());
+        }
+
+        /// <summary>기기 진단: 처음 30초 동안 5초마다 실제 출력 음량(RMS)과 리스너 상태를 로그로 남김 (adb logcat -s Unity)</summary>
+        IEnumerator DiagnoseOutput()
+        {
+            var buf = new float[512];
+            for (int i = 0; i < 6; i++)
+            {
+                yield return new WaitForSecondsRealtime(5f);
+                AudioListener.GetOutputData(buf, 0);
+                float sum = 0f; foreach (var v in buf) sum += v * v;
+                int playing = 0;
+                foreach (var a in FindObjectsByType<AudioSource>(FindObjectsSortMode.None)) if (a.isPlaying) playing++;
+                var cfg = AudioSettings.GetConfiguration();
+                Debug.Log("[OrpheusSoundscape] 출력 RMS " + Mathf.Sqrt(sum / buf.Length).ToString("F4") + ", 재생 중 소스 " + playing
+                          + ", 리스너 볼륨 " + AudioListener.volume + (AudioListener.pause ? " (일시정지)" : "")
+                          + ", 배경 " + (bed ? (bed.isPlaying ? "재생" : "정지") + " vol " + bed.volume.ToString("F2") : "없음")
+                          + ", " + cfg.sampleRate + "Hz/" + cfg.speakerMode + "/버퍼 " + cfg.dspBufferSize);
+            }
         }
 
         void SetupFootsteps()
@@ -133,7 +166,7 @@ namespace OrpheusVR
                 fs.player = flow.player;
                 fs.clips = footstepClips;
                 fs.volume = playerStepVolume;
-                fs.spatialBlend = 0.6f; // 내 발: 아래쪽에서 들리되 머리 돌릴 때 크게 흔들리지 않게
+                fs.spatialBlend = 0.25f; // 내 발: 거의 2D (양쪽 귀에 고르게, 머리 돌려도 흔들리지 않게)
                 go.SetActive(true);
             }
             if (eurydiceSteps && flow.eurydice && flow.eurydice.actor)
@@ -146,9 +179,10 @@ namespace OrpheusVR
                 fs.companion = flow.eurydice;
                 fs.clips = footstepClips;
                 fs.volume = eurydiceStepVolume;
-                fs.spatialBlend = 1f;
-                fs.minDistance = 1f;
-                fs.maxDistance = 10f;
+                fs.spatialBlend = 1f; // 그녀의 발소리: 뒤에서 들리는 공간 음향
+                fs.spatialGainDb = spatialGainDb;
+                fs.minDistance = 2f;
+                fs.maxDistance = 16f;
                 fs.pitchSlow = 0.98f * eurydicePitch;
                 fs.pitchFast = 1.08f * eurydicePitch;
                 fs.strideSlow = 0.45f; fs.strideFast = 0.7f;
@@ -163,7 +197,8 @@ namespace OrpheusVR
                 bed = MakeSource("Ambience_Bed", transform, 0f, true);
                 bed.clip = ambienceClip;
                 bed.volume = bedVolume;
-                bed.time = 0f;
+                // 파일 앞 20초는 아주 조용해서 처음엔 안 들리는 것처럼 느껴짐 → 소리가 차오른 구간부터 시작
+                bed.time = Mathf.Min(bedStartTime, ambienceClip.length * 0.5f);
                 bed.Play();
             }
 
@@ -197,6 +232,7 @@ namespace OrpheusVR
                     a.clip = ambienceClip;
                     a.minDistance = emitterMinDistance;
                     a.maxDistance = emitterMaxDistance;
+                    gains[a] = emitterGainDb;
                     a.pitch = Random.Range(emitterPitchRange.x, emitterPitchRange.y);
                     a.volume = emitterVolume;
                     a.time = Random.Range(0f, ambienceClip.length * 0.9f); // 지점마다 다른 구간
@@ -226,13 +262,20 @@ namespace OrpheusVR
             var a = go.AddComponent<AudioSource>();
             a.playOnAwake = false;
             a.loop = loop;
-            a.spatialBlend = spatial;
-            // Meta XR Audio 스페이셜라이저는 쓰지 않음: 퀘스트 빌드에서 스페이셜라이저를 거친 소리(스테레오 앰비언스·리라 연주 등)가
-            // 들리지 않는 문제가 있어, Unity 기본 3D 패닝(spatialBlend)만으로 방향·거리감을 냄
-            a.spatialize = false;
-            a.rolloffMode = AudioRolloffMode.Logarithmic;
-            a.dopplerLevel = 0f;
             a.reverbZoneMix = 1f;
+            if (spatial > 0.5f)
+            {
+                // 3D 소리: Meta XR Audio 공간 음향(HRTF) + 플러그인 게인
+                OrpheusSpatialAudio.Setup(a, 2f, 25f);
+                gains[a] = spatialGainDb;
+            }
+            else
+            {
+                a.spatialBlend = spatial;
+                a.spatialize = false;
+                a.rolloffMode = AudioRolloffMode.Logarithmic;
+                a.dopplerLevel = 0f;
+            }
             return a;
         }
 
@@ -256,6 +299,7 @@ namespace OrpheusVR
                 stoneSource.clip = lyreStoneMelody;
                 stoneSource.volume = stoneMelodyVolume;
                 stoneSource.Play();
+                OrpheusSpatialAudio.Apply(stoneSource, spatialGainDb);
             }
             if (flow.drained && !wasDrained) StartCoroutine(OnResonate());
             wasDrained = flow.drained;
@@ -265,11 +309,17 @@ namespace OrpheusVR
             {
                 endingPlayed = true;
                 lyreSource.transform.position = flow.player ? flow.player.HeadPosition : transform.position;
-                lyreSource.spatialBlend = 0f; lyreSource.spatialize = false;
+                lyreSource.spatialBlend = 0f; lyreSource.spatialize = false; gains.Remove(lyreSource);
                 lyreSource.PlayOneShot(lyreEnding, endingVolume);
             }
 
             UpdateAmbienceGain();
+            // 공간 음향 플러그인 게인: 재생으로 플러그인이 붙은 뒤에만 먹으므로 0.5초마다 다시 적용
+            if (Time.unscaledTime >= nextGainApply)
+            {
+                nextGainApply = Time.unscaledTime + 0.5f;
+                foreach (var kv in gains) OrpheusSpatialAudio.Apply(kv.Key, kv.Value);
+            }
         }
 
         void LyreHint()
@@ -282,6 +332,7 @@ namespace OrpheusVR
             if (!clip) return;
             hintSource.transform.position = flow.lyre.position;
             hintSource.PlayOneShot(clip, lyreHintVolume);
+            OrpheusSpatialAudio.Apply(hintSource, spatialGainDb);
         }
 
         void OnLyrePlayed()
@@ -291,8 +342,8 @@ namespace OrpheusVR
                 // 내가 연주하는 소리: 오른손 위치에서
                 Vector3 p = flow.player ? flow.player.RightHandPosition : flow.lyre ? flow.lyre.position : transform.position;
                 lyreSource.transform.position = p;
-                lyreSource.spatialBlend = 0.7f; lyreSource.spatialize = false;
                 lyreSource.PlayOneShot(lyrePerformance, lyreVolume);
+                OrpheusSpatialAudio.Apply(lyreSource, spatialGainDb);
                 duckUntil = Time.time + Mathf.Max(3f, lyrePerformance.length);
             }
         }
@@ -311,11 +362,12 @@ namespace OrpheusVR
                     {
                         var a = MakeSource("StoneNote_" + i, transform, 1f, false);
                         a.transform.position = stones[i].position;
-                        a.minDistance = 1.5f; a.maxDistance = 20f;
+                        a.minDistance = 3f; a.maxDistance = 25f;
                         var clip = lyreNotes[Mathf.Min(i, lyreNotes.Length - 1)];
                         if (i >= lyreNotes.Length) a.pitch = 2f; // 음이 모자라면 한 옥타브 위 첫 음
                         if (i >= lyreNotes.Length) clip = lyreNotes[0];
-                        if (clip) { a.PlayOneShot(clip, lyreVolume * 0.8f); Destroy(a.gameObject, clip.length / a.pitch + 0.5f); }
+                        gains.Remove(a); // 잠깐 쓰고 지우는 소스: 목록 대신 직접 적용
+                        if (clip) { a.PlayOneShot(clip, lyreVolume * 0.8f); OrpheusSpatialAudio.Apply(a, spatialGainDb); Destroy(a.gameObject, clip.length / a.pitch + 0.5f); }
                     }
                     yield return new WaitForSeconds(stoneNoteStagger);
                 }

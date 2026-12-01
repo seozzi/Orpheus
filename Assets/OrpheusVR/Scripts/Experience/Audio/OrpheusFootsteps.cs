@@ -24,6 +24,8 @@ namespace OrpheusVR
         [Range(0f, 1f)] public float volume = 0.8f;
         [Tooltip("0 = 2D(내 발), 1 = 완전 3D")]
         [Range(0f, 1f)] public float spatialBlend = 1f;
+        [Tooltip("spatialBlend가 0.5보다 크면 Meta XR Audio 공간 음향 사용. 그때 더하는 게인 (dB)")]
+        public float spatialGainDb = 9f;
         public float minDistance = 1.2f;
         public float maxDistance = 14f;
         [Tooltip("소리 내는 위치를 대상 발에서 이만큼 올림 (m)")]
@@ -39,7 +41,7 @@ namespace OrpheusVR
         public float minInterval = 0.28f, maxInterval = 0.95f;
         public float pitchSlow = 0.9f, pitchFast = 1.12f;
         [Range(0f, 0.2f)] public float pitchJitter = 0.04f;
-        [Range(0f, 1f)] public float volumeSlow = 0.45f;
+        [Range(0f, 1f)] public float volumeSlow = 0.7f;
         [Tooltip("멈췄을 때 울리던 소리를 끄는 시간 (초)")]
         public float stopFade = 0.12f;
         [Tooltip("속도 변화를 부드럽게 (클수록 즉각)")]
@@ -74,7 +76,7 @@ namespace OrpheusVR
                 a.playOnAwake = false;
                 a.loop = false;
                 a.spatialBlend = spatialBlend;
-                a.spatialize = false; // Meta XR Audio 스페이셜라이저 대신 Unity 기본 3D 패닝 (OrpheusSoundscape.MakeSource 참고)
+                a.spatialize = spatialBlend > 0.5f; // 3D면 Meta XR Audio 공간 음향 (게인은 PlayStep에서)
                 a.rolloffMode = AudioRolloffMode.Logarithmic;
                 a.minDistance = minDistance;
                 a.maxDistance = maxDistance;
@@ -151,6 +153,7 @@ namespace OrpheusVR
             double now = AudioSettings.dspTime;
             a.PlayScheduled(now);
             if (s.length > 0f) a.SetScheduledEndTime(now + s.length / Mathf.Max(a.pitch, 0.1f));
+            OrpheusSpatialAudio.Apply(a, spatialGainDb);
         }
 
         void FadeOutVoices(float dt)
