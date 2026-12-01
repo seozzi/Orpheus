@@ -8,6 +8,7 @@ namespace OrpheusVR
     /// 정령(유령) 무리. S2-1 통로에서 머리 위 앞쪽을 떠돌며 속삭이고(자막),
     /// 리라를 연주하면 조용히 흩어짐. S2-3 침수가 시작되면 다시 나타나 더 빠르게 맴돌다 물이 빠지면 사라짐.
     /// OrpheusFlow는 고치지 않고 상태만 읽음. 속삭임은 다른 대사가 없을 때만 자막에 넣음.
+    /// flyovers가 있으면 PNG 정령 대신 영상 유령이 번갈아 앞 위에서 나타나 머리 위를 지나가며 한 마디씩 속삭임 (2026-12-01).
     /// </summary>
     public class SpiritChorus : MonoBehaviour
     {
@@ -18,11 +19,19 @@ namespace OrpheusVR
         [Tooltip("정령마다 돌려 쓸 텍스처 (비우면 프리팹 그대로)")]
         public Texture2D[] variants;
         public int count = 4;
+        [Tooltip("영상 유령 (있으면 PNG 정령 대신). 순서대로 번갈아 지나감. 비우면 시작 시 Resources/" + FlyoverResource + " 프리팹을 불러옴")]
+        public GhostFlyover[] flyovers;
+        public const string FlyoverResource = "Ghosts/GhostFlyovers";
+        [Tooltip("침수 중에는 유령이 더 자주 지나감 (간격 배율)")]
+        public float floodIntervalScale = 0.6f;
 
         [Header("속삭임 (자막)")]
         public string speakerName = "정령";
         public string[] passageWhispers = { "그녀가 과연 따라오고 있을까?", "죽은 자는 다시 살아날 수 없어." };
         public string[] floodWhispers = { "그녀가 과연 따라오고 있을까?", "죽은 자는 다시 살아날 수 없어." };
+        [Tooltip("영상 유령이 지나가며 하는 말 (통로 / 침수)")]
+        public string[] ghostPassageLines = { "그녀가 과연 따라오고 있을까?", "발소리가… 들리지 않는데.", "죽은 자는 다시 살아날 수 없어.", "정말 그녀일까? 확인해 보고 싶지 않아?" };
+        public string[] ghostFloodLines = { "물이 차오른다… 그녀는 늦었어.", "돌아봐. 아직 거기 있는지.", "그녀가 과연 따라오고 있을까?", "죽은 자는 다시 살아날 수 없어." };
         public float firstWhisperDelay = 2.5f;
         public float whisperInterval = 8f;
         public float whisperSeconds = 3.6f;
@@ -38,11 +47,17 @@ namespace OrpheusVR
         Vector3 center;
         bool active, centerSet;
         float nextWhisper;
-        int whisperIndex;
+        int whisperIndex, flyIndex;
+        bool UseFlyovers => flyovers != null && flyovers.Length > 0;
 
         void Start()
         {
-            if (!spiritPrefab) return;
+            if (!UseFlyovers)
+            {
+                var pf = Resources.Load<GameObject>(FlyoverResource);
+                if (pf) flyovers = Instantiate(pf, transform).GetComponentsInChildren<GhostFlyover>(true); // 1회
+            }
+            if (UseFlyovers || !spiritPrefab) return;
             phase = new float[count]; speed = new float[count]; rad = new float[count];
             for (int i = 0; i < count; i++)
             {
@@ -59,9 +74,11 @@ namespace OrpheusVR
 
         void Update()
         {
-            if (!flow || spirits.Count == 0) return;
+            if (!flow) return;
             bool flood = flow.stage == OrpheusFlow.Stage.Flood && flow.flooding && !flow.drained;
             bool want = !flow.stayed && ((flow.stage == OrpheusFlow.Stage.Passage && !flow.lyrePlayed) || flood);
+            if (UseFlyovers) { UpdateFlyovers(want, flood); return; }
+            if (spirits.Count == 0) return;
 
             if (want != active)
             {
@@ -96,6 +113,31 @@ namespace OrpheusVR
                 }
                 nextWhisper = Time.time + whisperSeconds + whisperInterval;
             }
+        }
+
+        /// <summary>영상 유령: 하나가 지나가는 동안 한 마디, 끝나면 간격 뒤 다른 유령</summary>
+        void UpdateFlyovers(bool want, bool flood)
+        {
+            if (want != active)
+            {
+                active = want;
+                if (want) { nextWhisper = Time.time + firstWhisperDelay; whisperIndex = 0; }
+                else foreach (var g in flyovers) if (g) g.Stop(); // 리라·물 빠짐: 바로 조용해짐
+            }
+            if (!active || Time.time < nextWhisper) return;
+            if (subtitle && subtitle.Busy) { nextWhisper = Time.time + 0.5f; return; } // 다른 대사가 끝나면
+            var p = flow.player;
+            var ghost = flyovers[flyIndex % flyovers.Length];
+            flyIndex++;
+            float seconds = 0f;
+            if (p && ghost) seconds = ghost.Play(p.head ? p.head : p.transform, p.HeadForwardFlat);
+            var lines = flood ? ghostFloodLines : ghostPassageLines;
+            if (subtitle && lines != null && lines.Length > 0)
+            {
+                subtitle.Say(speakerName, lines[whisperIndex % lines.Length], Mathf.Max(whisperSeconds, seconds));
+                whisperIndex++;
+            }
+            nextWhisper = Time.time + Mathf.Max(whisperSeconds, seconds) + whisperInterval * (flood ? floodIntervalScale : 1f);
         }
 
         bool AnyVisible()

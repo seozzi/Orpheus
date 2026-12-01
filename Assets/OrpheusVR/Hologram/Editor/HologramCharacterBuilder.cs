@@ -182,6 +182,8 @@ public static class HologramCharacterBuilder
         chorus.flow = flow; chorus.subtitle = flow.subtitle; chorus.spiritPrefab = spiritPrefab;
         chorus.variants = CharacterTextures("spirit").Select(AssetDatabase.LoadAssetAtPath<Texture2D>).Where(t => t).ToArray();
         report.Add("정령 무리: " + chorus.count + "명, 변형 텍스처 " + chorus.variants.Length);
+        int ghosts = BuildGhostFlyoverPrefab();
+        if (ghosts > 0) report.Add("영상 유령 " + ghosts + "명 프리팹 (Resources/" + SpiritChorus.FlyoverResource + ", 실행 시 정령 무리가 불러옴)");
 
         var cam = Camera.main;
         foreach (var p in Object.FindObjectsByType<HologramPresence>(FindObjectsSortMode.None))
@@ -190,6 +192,58 @@ public static class HologramCharacterBuilder
         EditorSceneManager.MarkSceneDirty(flow.gameObject.scene);
         EditorSceneManager.SaveScene(flow.gameObject.scene);
         Debug.Log("[OrpheusVR] 하데스·정령 배치\n- " + string.Join("\n- ", report));
+    }
+
+    /// <summary>
+    /// 영상 유령(그린 스크린 flyover) 프리팹을 Resources에 만듦. 실행 시 SpiritChorus가 불러와 PNG 정령 대신 씀 (씬 수정 없음).
+    /// 만든 유령 수 반환 (영상 없으면 0 → PNG 정령 유지)
+    /// </summary>
+    [MenuItem("Tools/Orpheus VR/Characters/3. Build Ghost Flyovers (video)")]
+    public static int BuildGhostFlyoverPrefab()
+    {
+        const string PrefabPath = "Assets/OrpheusVR/Resources/" + SpiritChorus.FlyoverResource + ".prefab";
+        const string VideoDir = "Assets/OrpheusVR/Hologram/Video/";
+        var specs = new[] {
+            (clip: "Ghost02_Pass", key: new Color(31 / 255f, 244 / 255f, 20 / 255f), side: 0.25f),
+            (clip: "Ghost03_Pass", key: new Color(49 / 255f, 240 / 255f, 33 / 255f), side: -0.25f) };
+        var keyMat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/Hologram_ChromaKey.mat");
+        var grounded = Shader.Find("OrpheusVR/Character Grounded");
+        if (!keyMat || !grounded) return 0;
+        var ghostMat = Mat(MatDir + "/Ghost_Flyover.mat", grounded, m =>
+        {
+            m.SetFloat("_SceneLighting", 0.55f); // 동굴 조명을 받되 어둠 속에서도 보이게
+            m.SetFloat("_MinLight", 0.5f);
+            m.SetFloat("_EdgeDarken", 0f);
+            m.SetFloat("_AlphaClip", 0.03f);     // 얇은 천의 반투명 유지
+        });
+        var root = new GameObject("Ghost flyovers");
+        int made = 0;
+        foreach (var sp in specs)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<UnityEngine.Video.VideoClip>(VideoDir + sp.clip + ".mp4");
+            if (!clip) continue;
+            var go = new GameObject("Ghost flyover " + sp.clip.Substring(5, 2));
+            go.transform.SetParent(root.transform, false);
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.name = "Video screen";
+            quad.transform.SetParent(go.transform, false);
+            var mr = quad.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = ghostMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            var g = go.AddComponent<GhostFlyover>();
+            g.clip = clip; g.keyMaterial = keyMat; g.keyColor = sp.key; g.image = mr; g.side = sp.side;
+            made++;
+        }
+        if (made > 0)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(PrefabPath));
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+            Debug.Log("[OrpheusVR] 영상 유령 프리팹: " + PrefabPath + " (" + made + "명)");
+        }
+        Object.DestroyImmediate(root);
+        return made;
     }
 
     // ── 도우미 ─────────────────────────────
