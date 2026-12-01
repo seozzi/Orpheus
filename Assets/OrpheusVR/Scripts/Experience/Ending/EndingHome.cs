@@ -34,6 +34,7 @@ namespace OrpheusVR
         {
             Current = this;
             if (breathing) breathBase = breathing.localScale;
+            if (!GetComponent<HomeBirdsong>()) gameObject.AddComponent<HomeBirdsong>(); // 창밖 새소리
         }
 
         void OnDestroy() { if (Current == this) Current = null; }
