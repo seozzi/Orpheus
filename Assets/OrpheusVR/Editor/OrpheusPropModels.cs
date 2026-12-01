@@ -34,7 +34,11 @@ namespace OrpheusVR.EditorTools
                     var lyre = FindDeep(root.transform, "S2-1 - Lyre pickup");
                     if (lyre && FitModel(lyre, LyreFbx, LyreModelName, 0f)) { n++; EditorSceneManager.MarkSceneDirty(scene); }
                     var hour = FindDeep(root.transform, "WAIT - hourglass interaction");
-                    if (hour && FitModel(hour, HourglassFbx, HourglassModelName, 0f)) { n++; EditorSceneManager.MarkSceneDirty(scene); }
+                    if (hour && FitModel(hour, HourglassFbx, HourglassModelName, 0f))
+                    {
+                        SitOnPedestal(hour.Find(HourglassModelName), FindDeep(root.transform, "Wait pedestal"));
+                        n++; EditorSceneManager.MarkSceneDirty(scene);
+                    }
                     var homeLyre = FindDeep(root.transform, "Lyre (Orpheus)");
                     if (homeLyre && ReplaceHomeLyre(homeLyre)) { n++; EditorSceneManager.MarkSceneDirty(scene); }
                 }
@@ -110,7 +114,40 @@ namespace OrpheusVR.EditorTools
             glass.EnableKeyword("_EMISSION");
             EditorUtility.SetDirty(glass);
 
+            // 상호작용 외곽선: 스텐실 마스크 + 부풀린 흰 껍데기 (InteractOutline.shader 참고)
+            var ol = Shader.Find("OrpheusVR/Interact Outline");
+            if (ol)
+            {
+                var mask = Mat(Root + "/Shaders/M_InteractOutline_Mask.mat", ol);
+                mask.SetFloat("_Mode", 0f);
+                mask.SetFloat("_ColorMask", 0f);
+                mask.SetFloat("_StencilComp", (float)UnityEngine.Rendering.CompareFunction.Always);
+                mask.SetFloat("_StencilPass", (float)UnityEngine.Rendering.StencilOp.Replace);
+                mask.renderQueue = 3009;
+                EditorUtility.SetDirty(mask);
+                var line = Mat(Root + "/Shaders/M_InteractOutline_White.mat", ol);
+                line.SetFloat("_Mode", 1f);
+                line.SetFloat("_ColorMask", 15f);
+                line.SetFloat("_StencilComp", (float)UnityEngine.Rendering.CompareFunction.NotEqual);
+                line.SetFloat("_StencilPass", (float)UnityEngine.Rendering.StencilOp.Keep);
+                line.SetColor("_Color", new Color(1.6f, 1.6f, 1.6f, 1f));
+                line.SetFloat("_Width", 0.012f);
+                line.renderQueue = 3010;
+                EditorUtility.SetDirty(line);
+            }
+
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>모델 바닥이 받침대 윗면 바로 위에 오도록 올린다(파묻힘 방지).</summary>
+        static void SitOnPedestal(Transform model, Transform pedestal)
+        {
+            if (!model || !pedestal) return;
+            var pr = pedestal.GetComponent<Renderer>();
+            if (!pr) return;
+            float top = pr.bounds.max.y;
+            float bottom = RenderBounds(model.gameObject).min.y;
+            model.position += Vector3.up * (top + 0.005f - bottom);
         }
 
         static void BuildMetallicGloss()
@@ -288,6 +325,12 @@ namespace OrpheusVR.EditorTools
                 else m = r.name.ToLowerInvariant().EndsWith("_glass") ? Load<Material>(Root + "/Hourglass/M_Hourglass_Glass.mat") : Load<Material>(Root + "/Hourglass/M_Hourglass_Body.mat");
                 var arr = new Material[r.sharedMaterials.Length];
                 for (int i = 0; i < arr.Length; i++) arr[i] = m;
+                if (fbx == HourglassFbx)
+                {
+                    var mask = Load<Material>(Root + "/Shaders/M_InteractOutline_Mask.mat");
+                    var line = Load<Material>(Root + "/Shaders/M_InteractOutline_White.mat");
+                    if (mask && line) { System.Array.Resize(ref arr, arr.Length + 2); arr[arr.Length - 2] = mask; arr[arr.Length - 1] = line; }
+                }
                 r.sharedMaterials = arr;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (r is MeshRenderer mr) mr.receiveGI = ReceiveGI.LightProbes;
