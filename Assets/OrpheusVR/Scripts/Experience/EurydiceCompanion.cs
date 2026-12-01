@@ -25,6 +25,8 @@ namespace OrpheusVR
         public float ghostOpacity = 0.45f;
 
         public bool Following { get; private set; }
+        /// <summary>값이 있으면 지나온 길 대신 플레이어 발에서 이 방향(수평)으로 followDistance 떨어진 곳에 섬. 뒷걸음질 동안 등 뒤에 있게 (ForkCollapse)</summary>
+        [System.NonSerialized] public Vector3? behindOverride;
         public bool Visible => actor && actor.IsVisible;
 
         readonly List<Vector3> trail = new List<Vector3>();
@@ -39,6 +41,14 @@ namespace OrpheusVR
             if (trail.Count == 0 || (trail[trail.Count - 1] - feet).sqrMagnitude > trailStep * trailStep) trail.Add(feet);
             if (trail.Count > 500) trail.RemoveRange(0, 100);
 
+            if (behindOverride.HasValue)
+            {
+                // 뒷걸음질 동안에는 길을 되짚지 않고 등 뒤에 붙어 같이 물러남. 끝나면 지나온 길을 새로 시작
+                Vector3 behind = feet + behindOverride.Value * followDistance;
+                trail.Clear(); trail.Add(behind); trail.Add(feet);
+                actor.SetFeet(Vector3.MoveTowards(actor.transform.position, behind, followSpeed * 1.5f * Time.deltaTime));
+                return;
+            }
             Vector3 target = trail[0];
             float length = 0f;
             for (int i = trail.Count - 1; i > 0; i--)

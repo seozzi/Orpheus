@@ -166,6 +166,9 @@ namespace OrpheusVR.Editor
                 flow.handholdGlow = glow;
             }
 
+            // S2-2 왼쪽 길: 열린 길처럼 보이다가 낙석으로 막힘 → 뒷걸음 모드
+            report.Add(OrpheusForkCollapseSetup.Apply());
+
             // 비어 있는 참조 보고
             foreach (var f in typeof(OrpheusFlow).GetFields())
             {

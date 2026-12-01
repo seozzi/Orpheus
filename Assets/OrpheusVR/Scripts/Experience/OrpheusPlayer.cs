@@ -25,6 +25,8 @@ namespace OrpheusVR
         public float snapAngle = 30f;
         [Range(0f, 0.9f)] public float deadZone = 0.2f;
         public bool locomotionEnabled = true;
+        [Tooltip("뒷걸음 모드: 팔 흔들기·앞으로 이동 입력이 모두 뒤로 걷기가 됨 (S2-2 낙석 후 ForkCollapse가 켜고 끔)")]
+        public bool reverseWalk;
 
         [Header("Arm swing (팔 흔들기 이동)")]
         public bool armSwingEnabled = true;
@@ -147,6 +149,8 @@ namespace OrpheusVR
                 }
             }
 
+            // 뒷걸음 모드: 앞으로 가려는 입력도 뒤로 (팔 흔들기와 같은 느낌으로 미리보기)
+            if (reverseWalk) move.y = -Mathf.Abs(move.y);
             Vector3 velocity = Vector3.zero;
             if (locomotionEnabled && move.magnitude > deadZone)
             {
@@ -160,7 +164,8 @@ namespace OrpheusVR
             if (locomotionEnabled && swingSpeed > 0.01f)
             {
                 // 스틱과 함께 쓰면 큰 쪽을 따름 (더해서 과속하지 않게)
-                Vector3 swing = HeadForwardFlat * swingSpeed;
+                // 제자리 팔 흔들기는 앞뒤 구분이 없으므로 뒷걸음 모드에서는 머리 반대 방향으로 걸음
+                Vector3 swing = HeadForwardFlat * (reverseWalk ? -swingSpeed : swingSpeed);
                 if (swing.sqrMagnitude > velocity.sqrMagnitude) velocity = swing;
             }
             fallSpeed = body.isGrounded ? -1f : fallSpeed - 9.81f * Time.deltaTime;
