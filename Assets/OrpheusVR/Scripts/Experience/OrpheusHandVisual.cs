@@ -23,12 +23,20 @@ namespace OrpheusVR
         void Awake()
         {
             if (!hand) hand = GetComponent<OVRHand>();
+            // Meta 손 프리팹 기본값(ControllerNotInHand)은 컨트롤러를 쥐면 손 데이터를 무효로 만들어 손이 사라진다.
+            // 컨트롤러를 쥔 손도 보이도록 항상 표시.
+            if (hand) hand.m_showState = OVRInput.InputDeviceShowState.Always;
             renderers = GetComponentsInChildren<Renderer>(true);
             SetShown(false);
         }
 
         void Start()
         {
+            // 컨트롤러를 쥔 상태의 손가락 자세(정전식 센서)를 손 데이터로 받기
+            var manager = OVRManager.instance;
+            if (manager && manager.controllerDrivenHandPosesType == OVRManager.ControllerDrivenHandPosesType.None)
+                manager.controllerDrivenHandPosesType = OVRManager.ControllerDrivenHandPosesType.Natural;
+
             if (!followHandOnControllerAnchor) return;
             var rig = GetComponentInParent<OVRCameraRig>();
             if (!rig) return;

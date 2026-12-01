@@ -69,6 +69,15 @@ namespace OrpheusVR.Editor
                     r.receiveShadows = false;
                 }
 
+            var ovrHand = go.GetComponent<OVRHand>();
+            if (ovrHand)
+            {
+                // 기본값 ControllerNotInHand면 컨트롤러를 쥘 때 손이 사라짐 → 항상 표시
+                ovrHand.m_showState = OVRInput.InputDeviceShowState.Always;
+                EditorUtility.SetDirty(ovrHand);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(ovrHand);
+            }
+
             var vis = go.GetComponent<OrpheusHandVisual>();
             if (!vis) vis = go.AddComponent<OrpheusHandVisual>();
             vis.hand = go.GetComponent<OVRHand>();
