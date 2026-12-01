@@ -677,7 +677,7 @@ namespace OrpheusVR
             main.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 1.5f);
             float sp = jetSpeed * power * (ceiling ? 0.25f : 1f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(sp * 0.75f, sp * 1.15f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.075f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.018f, 0.05f);
             main.gravityModifier = 1f;
             main.startColor = Grad(new Color(0.85f, 0.97f, 1f, 0.7f), new Color(0.55f, 0.85f, 0.9f, 0.45f));
             var sh = ps.shape; sh.enabled = true;
@@ -689,8 +689,9 @@ namespace OrpheusVR
             var noise = ps.noise; noise.enabled = true; noise.strength = 0.5f; noise.frequency = 1.2f; noise.quality = ParticleSystemNoiseQuality.Low;
             var r = ps.GetComponent<ParticleSystemRenderer>();
             r.renderMode = ParticleSystemRenderMode.Stretch;
-            r.velocityScale = 0.05f; r.lengthScale = 1.1f;
-            r.maxParticleSize = 0.3f;
+            r.velocityScale = 0.035f; r.lengthScale = 1f;
+            r.maxParticleSize = 0.2f;
+            r.sharedMaterial = softMat;
             return ps;
         }
 
@@ -718,14 +719,15 @@ namespace OrpheusVR
             var main = ps.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.8f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 3.4f * Mathf.Max(0.6f, power));
-            main.startSize = new ParticleSystem.MinMaxCurve(0.035f, 0.12f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.07f);
             main.gravityModifier = 1f;
             main.startColor = Grad(new Color(0.88f, 0.98f, 1f, 0.8f), new Color(0.55f, 0.87f, 0.92f, 0.6f));
             var sh = ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 28f; sh.radius = 0.35f;
             sh.rotation = new Vector3(-90f, 0f, 0f);
             var col = ps.colorOverLifetime; col.enabled = true; col.color = FadeGradient(0.02f, 0.6f, 1f);
             var r = ps.GetComponent<ParticleSystemRenderer>();
-            r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.05f; r.lengthScale = 1.2f;
+            r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.035f; r.lengthScale = 1f;
+            if (softMat) r.sharedMaterial = softMat;
             return ps;
         }
 
@@ -814,10 +816,11 @@ namespace OrpheusVR
             j.coreMat.SetFloat("_Seed", index * 0.37f);
             j.coreMat.SetFloat("_Speed", Mathf.Max(3f, speed * 0.9f));
             j.coreMat.SetFloat("_Expand", 0f);
+            j.coreMat.SetFloat("_Boost", 0.75f);
             j.sheathMat = new Material(j.coreMat) { name = "Flood jet sheath" };
             j.sheathMat.SetFloat("_Expand", 0.1f * j.c.power);
             j.sheathMat.SetFloat("_Speed", Mathf.Max(3f, speed * 1.2f));
-            j.sheathMat.SetFloat("_Boost", 0.9f);
+            j.sheathMat.SetFloat("_Boost", 0.65f);
             j.sheathMat.SetFloat("_Seed", index * 0.37f + 0.5f);
 
             j.coreRenderer = MakeCoreRenderer("Jet core " + index, j.mesh, j.coreMat);
@@ -843,7 +846,7 @@ namespace OrpheusVR
         {
             j.lastLevel = level; j.lastScale = scale;
             bool ceiling = j.c.side == 0;
-            float r0 = (ceiling ? 0.3f : 0.09f) * j.c.power, r1 = (ceiling ? 0.55f : 0.34f) * j.c.power;
+            float r0 = (ceiling ? 0.12f : 0.09f) * j.c.power, r1 = (ceiling ? 0.26f : 0.34f) * j.c.power;
             // 벽에서 나오는 물은 옆으로 넓은 물살(타원), 천장은 둥근 기둥
             float wide = ceiling ? 1f : 1.4f, flat = ceiling ? 1f : 0.7f;
             int ring = CoreSides + 1;

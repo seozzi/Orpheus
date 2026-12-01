@@ -103,7 +103,7 @@ Shader "OrpheusVR/Flood Spray"
     a *= saturate((_Reveal - prog) * 8);
     a *= i.c.a * _Intensity;
     half3 col = lerp(_Tint.rgb, _Color.rgb, saturate(streak * 0.9 + (1 - core) * 0.3));
-    col += pow(saturate(nA.a * nB.b * 2.2), 4) * 1.2;           // 반짝이는 하이라이트
+    col += pow(saturate(nA.a * nB.b * 2.2), 4) * 0.6;           // 반짝이는 하이라이트
     col *= _Boost;
     col = MixFog(col, i.fog);
     a = saturate(a);
