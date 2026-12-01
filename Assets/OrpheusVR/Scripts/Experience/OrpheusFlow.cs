@@ -118,14 +118,11 @@ namespace OrpheusVR
                 // 손잡는 자리를 그녀와 나 사이, 손 높이로 옮김
                 if (handhold) handhold.position = HandholdPoint(stop);
             }
-            if (handholdGlow)
-            {
-                if (handhold) handholdGlow.transform.position = handhold.position;
-                handholdGlow.SetActive(true);
-            }
+            // 손잡을 자리는 보이지 않는 판정 지점만 사용 (구 표시 없음: 그녀가 실제로 손을 내미는 영상이 안내)
+            if (handholdGlow) handholdGlow.SetActive(false);
             if (eurydice) eurydice.Reach(); // 손을 내밀며
             subtitle.Say(EURY, "다시 만나면, 이렇게 내 손을 잡아 줘.");
-            subtitle.Say(NARR, "(그녀의 손을 잡으세요. 빛나는 곳에 손을 뻗거나 A 버튼)", 6f);
+            subtitle.Say(NARR, "(그녀가 내민 손을 잡으세요. 손을 뻗거나 A 버튼)", 6f);
             while (!player.Reached(handhold) && !DebugSkip()) yield return null;
             player.Haptic(0.5f, 0.35f);
             if (handholdGlow) handholdGlow.SetActive(false);

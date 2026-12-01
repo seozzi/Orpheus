@@ -19,8 +19,9 @@ public static class HologramCharacterBuilder
     const string MatDir = "Assets/OrpheusVR/Hologram/Materials";
     const string PrefabDir = "Assets/OrpheusVR/Prefabs";
     const string CharDir = "Assets/OrpheusVR/Characters";
+    const string TexDir = "Assets/OrpheusVR/Hologram/Textures";
     const string EurydicePrefab = MatDir + "/EurydiceHologram.prefab";
-    const string EurydiceMat = MatDir + "/Eurydice_Hologram.mat";
+    const string EurydiceGroundedMat = MatDir + "/Eurydice_Grounded.mat";
     const string HadesPrefab = PrefabDir + "/HadesHologram.prefab";
     const string SpiritPrefab = PrefabDir + "/SpiritHologram.prefab";
     const string HadesName = "Hades (hologram)", SpiritsName = "Spirits (chorus)";
@@ -40,22 +41,16 @@ public static class HologramCharacterBuilder
         foreach (var path in CharacterTextures("")) FixImport(path);
 
         // ── 머티리얼 ─────────────────────────────
-        var eMat = AssetDatabase.LoadAssetAtPath<Material>(EurydiceMat);
-        if (eMat)
-        {
-            eMat.shader = character; // 기존 속성(_MainTex, _Opacity, _Dissolve…) 이름 호환
-            eMat.SetColor("_RimColor", new Color(.45f, 1.1f, 1f));
-            eMat.SetColor("_AuraColor", new Color(.22f, .8f, .75f));
-            eMat.SetFloat("_AuraStrength", .7f);
-            eMat.SetFloat("_Flutter", .004f);
-            EditorUtility.SetDirty(eMat);
-            report.Add("에우리디케 머티리얼 → Hologram Character 셰이더");
-        }
+        // 에우리디케는 홀로그램이 아니라 공간에 실제로 있는 사람처럼: Character Grounded 셰이더 + 접지 그림자 (2026-12-01)
+        var grounded = Shader.Find("OrpheusVR/Character Grounded");
+        var contact = Shader.Find("OrpheusVR/Contact Shadow");
+        var eStanding = AssetDatabase.LoadAssetAtPath<Texture2D>(TexDir + "/eurydice_standing.png");
+        var eFallen = AssetDatabase.LoadAssetAtPath<Texture2D>(TexDir + "/eurydice_fallen.png");
+        Material eMat = grounded ? Mat(EurydiceGroundedMat, grounded, m => m.mainTexture = eStanding) : null;
+        Material eShadow = contact ? Mat(MatDir + "/Eurydice_ContactShadow.mat", contact, null) : null;
         Material moteMat = Mat(MatDir + "/Hologram_Mote.mat", mote, null);
-        Material eShell = Mat(MatDir + "/Hologram_Shell_Eurydice.mat", shell, m => { m.SetColor("_Color", new Color(.3f, .9f, .85f)); m.SetFloat("_BottomFade", 0f); });
         Material hShell = Mat(MatDir + "/Hologram_Shell_Hades.mat", shell, m => { m.SetColor("_Color", new Color(.75f, .4f, .7f)); m.SetFloat("_BottomFade", .28f); });
         Material sShell = Mat(MatDir + "/Hologram_Shell_Spirit.mat", shell, m => { m.SetColor("_Color", new Color(.55f, .55f, 1f)); m.SetFloat("_BottomFade", 0f); });
-        Material eGround = Mat(MatDir + "/Hologram_Ground_Eurydice.mat", ground, m => m.SetColor("_Color", new Color(.2f, .75f, .72f)));
 
         Texture2D[] hadesTex = CharacterTextures("hades_face").Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToArray();
         Texture2D[] spiritTex = CharacterTextures("spirit").Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToArray();
@@ -101,13 +96,19 @@ public static class HologramCharacterBuilder
             quad = actor && actor.image ? actor.image.GetComponent<MeshFilter>().sharedMesh : null;
             var p = root.GetComponent<HologramPresence>() ?? root.AddComponent<HologramPresence>();
             p.actor = actor; p.image = actor ? actor.image : null; p.billboard = false;
-            p.breathe = .016f; p.swayDegrees = 1.5f; p.bobHeight = 0f; p.facingSharpness = 5f;
-            p.groundGlow = GroundGlow(root.transform, eGround, 1.3f);
-            p.motes = Motes(root.transform, moteMat, new Color(.55f, 1f, .95f, .8f), new Color(.85f, 1f, 1f, .5f), .45f, 1.7f, .09f, .045f, 40);
-            p.motesRate = 9f;
-            p.shellMaterial = eShell; p.shells = 3; p.shellSpacing = .045f; p.shellStrength = .28f;
+            // 영상 자체가 움직이므로 호흡·기울임 없음. 빛 껍질·빛 알갱이 없음
+            p.breathe = 0f; p.swayDegrees = 0f; p.bobHeight = 0f; p.facingSharpness = 5f;
+            if (actor) { if (eMat) actor.image.sharedMaterial = eMat; if (eStanding) actor.standing = eStanding; if (eFallen) actor.fallen = eFallen; }
+            var shadowT = root.transform.Find("Contact shadow");
+            Renderer shadowR = shadowT ? shadowT.GetComponent<Renderer>() : GroundGlow(root.transform, eShadow, .75f);
+            if (shadowR) { shadowR.gameObject.name = "Contact shadow"; if (eShadow) shadowR.sharedMaterial = eShadow; }
+            p.groundGlow = shadowR; p.groundIntensity = 1f;
+            var motesT = root.transform.Find("Aura motes");
+            if (motesT) motesT.gameObject.SetActive(false);
+            p.motes = null;
+            p.shellMaterial = null; p.shells = 0;
             PrefabUtility.SaveAsPrefabAsset(root, EurydicePrefab);
-            report.Add("에우리디케 프리팹: HologramPresence + 발밑 빛 + 빛 알갱이");
+            report.Add("에우리디케 프리팹: 실제 인물 셰이더 + 접지 그림자 (홀로그램 효과 없음)");
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
         if (!quad) quad = Resources.GetBuiltinResource<Mesh>("Quad.fbx");

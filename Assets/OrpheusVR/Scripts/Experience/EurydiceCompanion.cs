@@ -81,7 +81,7 @@ namespace OrpheusVR
         {
             if (!actor) return;
             Following = false;
-            actor.SetOpacity(0.7f);
+            actor.SetOpacity(1f);
             actor.SetPose(EurydiceHologramActor.Pose.Standing);
             actor.SetFeet(from);
             actor.Fade(true);
@@ -96,7 +96,7 @@ namespace OrpheusVR
         {
             if (!actor) return 0f;
             Following = false;
-            actor.SetOpacity(0.7f);
+            actor.SetOpacity(1f);
             actor.SetPose(EurydiceHologramActor.Pose.Standing);
             actor.SetFeet(from);
             actor.Fade(true);
@@ -126,7 +126,7 @@ namespace OrpheusVR
         {
             if (!actor || !player) return;
             Run(null);
-            actor.SetOpacity(0.7f);
+            actor.SetOpacity(1f);
             actor.SetPose(EurydiceHologramActor.Pose.Standing);
             Vector3 back = route ? route.Tangent(player.FeetPosition) : player.HeadForwardFlat;
             actor.SetFeet(player.FeetPosition - back * followDistance);
