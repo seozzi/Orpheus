@@ -581,7 +581,20 @@ namespace OrpheusVR.Editor
 
         static void Lyre(Transform t)
         {
-            // 거북 등딱지 울림통 + 휘어진 두 팔 + 가로대 + 일곱 줄
+            // 새 리라 모델(PR-01)이 있으면 그것을 쓴다
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(OrpheusVR.EditorTools.OrpheusPropModels.LyreFbx);
+            if (model)
+            {
+                OrpheusVR.EditorTools.OrpheusPropModels.PrepareAssets();
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(model, t.gameObject.scene);
+                go.name = "Lyre model (PR-01)";
+                go.transform.SetParent(t, false);
+                OrpheusVR.EditorTools.OrpheusPropModels.PlaceHomeLyre(go.transform);
+                var mat = AssetDatabase.LoadAssetAtPath<Material>("Assets/OrpheusVR/Models/Lyre/M_Lyre.mat");
+                foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) { r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
+                return;
+            }
+            // (모델이 없을 때) 거북 등딱지 울림통 + 휘어진 두 팔 + 가로대 + 일곱 줄
             var shell = Node(t, "Tortoise shell", Vector3.zero, Quaternion.identity);
             shell.localScale = new Vector3(0.24f, 0.08f, 0.22f);
             Attach(shell, Resources.GetBuiltinResource<Mesh>("Sphere.fbx"), wood, false, generateUv2: false);
