@@ -285,6 +285,7 @@ namespace OrpheusVR
             stage = Stage.Finished;
             yield return new WaitForSeconds(5f);
             yield return player.Fade(1f, 2f);
+            OrpheusEnding.RollCreditsOnly(this); // 검은 화면 위 크레딧
         }
 
         IEnumerator FloodSequence()
@@ -401,6 +402,7 @@ namespace OrpheusVR
         {
             stage = Stage.Epilogue;
             judge.armed = false;
+            if (OrpheusEnding.TakeOver(this)) return; // 새 엔딩: 흰빛 → 그리스 집 침실 → 문구 → 크레딧
             recorder.Reveal(endingGaze);
             StartCoroutine(Epilogue());
         }

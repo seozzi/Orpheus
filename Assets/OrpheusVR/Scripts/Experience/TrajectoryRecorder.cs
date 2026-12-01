@@ -40,6 +40,9 @@ namespace OrpheusVR
         public float StartTime { get; private set; }
         public IReadOnlyList<Stop> Stops => stops;
         public IReadOnlyList<Section> Sections => sections;
+        /// <summary>기록된 발 위치와 그 시각 (엔딩 벽 부조 지도용)</summary>
+        public IReadOnlyList<Vector3> Points => points;
+        public IReadOnlyList<float> Times => times;
 
         float nextSample, slowSince = -1f;
         Vector3 slowAnchor;
