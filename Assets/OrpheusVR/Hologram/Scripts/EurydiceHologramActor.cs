@@ -12,6 +12,9 @@ namespace OrpheusVR.Hologram
         public float standingHeight=1.75f, fallenHeight=1.12f;
         [Tooltip("있으면 서 있을 때 PNG 대신 그린 스크린 영상(크로마키)을 씀. 넘어짐은 PNG")]
         public HologramVideoSource video;
+        [Tooltip("바닥에서 띄우는 높이 (m). 영상 프레임 아래 여백(발이 프레임 바닥에서 1.5% 위)을 빼서 발이 바닥에 닿게")]
+        public float standingLift = -0.02f, fallenLift = 0.005f;
+        float groundY; bool grounded;
         public Pose CurrentPose {get;private set;}
         public float Dissolve {get;private set;}=1;
         public float Opacity {get;private set;}=1f;
@@ -34,6 +37,7 @@ namespace OrpheusVR.Hologram
             bool useVideo=video&&video.Output&&(pose==Pose.Standing||video.HasFall);
             if(useVideo){tex=video.Output;aspect=video.Aspect;height=standingHeight;} // 영상은 같은 프레이밍(전신)이라 서기 높이 그대로
             image.transform.localScale=new Vector3(height*aspect,height,1);
+            if(grounded){Vector3 q=transform.position;q.y=groundY+Lift;transform.position=q;} // 포즈마다 발 높이 다름
             if(block==null)block=new MaterialPropertyBlock();
             image.GetPropertyBlock(block);block.SetTexture("_MainTex",tex);image.SetPropertyBlock(block);
             UpdateVideo();
@@ -72,10 +76,11 @@ namespace OrpheusVR.Hologram
             SetDissolve(end);fade=null;
         }
         public void CancelFade(){if(fade!=null)StopCoroutine(fade);fade=null;}
+        float Lift{get{return CurrentPose==Pose.Standing?standingLift:fallenLift;}}
         public void SetFeet(Vector3 p)
         {
             RaycastHit hit;
-            if(Physics.Raycast(p+Vector3.up*2,Vector3.down,out hit,5,~0,QueryTriggerInteraction.Ignore))p.y=hit.point.y+.025f;
+            if(Physics.Raycast(p+Vector3.up*2,Vector3.down,out hit,5,~0,QueryTriggerInteraction.Ignore)){groundY=hit.point.y;grounded=true;p.y=groundY+Lift;}
             transform.position=p;
         }
     }
