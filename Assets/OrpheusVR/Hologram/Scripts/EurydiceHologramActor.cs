@@ -27,10 +27,12 @@ namespace OrpheusVR.Hologram
         }
         public void SetPose(Pose pose)
         {
+            if(video&&pose==Pose.Standing&&CurrentPose==Pose.Fallen)video.StandUp();
             CurrentPose=pose;Texture tex=pose==Pose.Standing?standing:fallen;
             float height=pose==Pose.Standing?standingHeight:fallenHeight;
             float aspect=(float)tex.width/tex.height;
-            if(pose==Pose.Standing&&video&&video.Output){tex=video.Output;aspect=video.Aspect;}
+            bool useVideo=video&&video.Output&&(pose==Pose.Standing||video.HasFall);
+            if(useVideo){tex=video.Output;aspect=video.Aspect;height=standingHeight;} // 영상은 같은 프레이밍(전신)이라 서기 높이 그대로
             image.transform.localScale=new Vector3(height*aspect,height,1);
             if(block==null)block=new MaterialPropertyBlock();
             image.GetPropertyBlock(block);block.SetTexture("_MainTex",tex);image.SetPropertyBlock(block);
@@ -43,7 +45,19 @@ namespace OrpheusVR.Hologram
             UpdateVideo();
         }
         /// <summary>보이고 서 있을 때만 영상 디코딩</summary>
-        void UpdateVideo(){if(video)video.SetActive(CurrentPose==Pose.Standing&&Dissolve<.999f);}
+        void UpdateVideo(){if(video)video.SetActive((CurrentPose==Pose.Standing||video.HasFall)&&Dissolve<.999f);}
+        /// <summary>넘어지기 영상이 있으면 그 자리에서 넘어짐 (true 반환). 없으면 false → 호출 쪽이 PNG로 전환</summary>
+        public bool PlayFall()
+        {
+            if(!video||!video.HasFall)return false;
+            video.PlayFall();SetPose(Pose.Fallen);return true; // 영상 먼저 바꿔야 SetPose가 넓은 RT·비율을 씀
+        }
+        /// <summary>잃는 순간 영상 (서 있을 때만). 재생 시간(초) 반환, 없으면 0 → 호출 쪽이 디졸브</summary>
+        public float PlayDisappear()
+        {
+            if(!video||!video.HasDisappear||CurrentPose!=Pose.Standing||!IsVisible)return 0;
+            video.PlayDisappear();SetPose(Pose.Standing);return video.DisappearSeconds;
+        }
         /// <summary>손 내밀기 동작 (영상이 있을 때)</summary>
         public void PlayReach(){if(video&&CurrentPose==Pose.Standing)video.PlayReach();}
         public void SetOpacity(float value){Opacity=value;SetDissolve(Dissolve);}

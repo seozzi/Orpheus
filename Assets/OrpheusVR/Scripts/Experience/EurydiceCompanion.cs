@@ -147,6 +147,23 @@ namespace OrpheusVR
 
         IEnumerator FallRoutine(Vector3 p)
         {
+            if (actor.video && actor.video.HasFall)
+            {
+                // 영상: 넘어질 자리에 선 채로 나타나(멀면 짧게 디졸브) 그 자리에서 넘어지는 동작 재생
+                Vector3 d = p - actor.transform.position; d.y = 0f;
+                if (d.sqrMagnitude > 0.04f)
+                {
+                    actor.Fade(false, 0.2f);
+                    yield return new WaitForSeconds(0.22f);
+                    actor.SetFeet(p);
+                    actor.SetPose(EurydiceHologramActor.Pose.Standing);
+                    actor.Fade(true, 0.25f);
+                    yield return new WaitForSeconds(0.25f);
+                }
+                actor.PlayFall();
+                routine = null;
+                yield break;
+            }
             actor.Fade(false, 0.22f);
             yield return new WaitForSeconds(0.25f);
             actor.SetFeet(p);
@@ -175,8 +192,16 @@ namespace OrpheusVR
         {
             if (!actor) return;
             Following = false;
-            Run(null);
-            actor.Fade(false, seconds);
+            float clip = actor.PlayDisappear(); // 영상: 놀라 가슴에 손을 얹은 뒤 디졸브
+            if (clip > 0f) Run(VanishAfter(clip));
+            else { Run(null); actor.Fade(false, seconds); }
+        }
+
+        IEnumerator VanishAfter(float clipSeconds)
+        {
+            yield return new WaitForSeconds(clipSeconds); // 놀라 가슴에 손을 얹는 동작까지 (영상은 옅어지기 직전에서 끝, 마지막 프레임 유지)
+            actor.Fade(false, 0.9f);                      // 흩어지듯 사라짐은 셰이더 디졸브로
+            routine = null;
         }
 
         /// <summary>특정 위치에 바로 세우기 (엔딩 연출). ghost면 흐린 영혼</summary>
