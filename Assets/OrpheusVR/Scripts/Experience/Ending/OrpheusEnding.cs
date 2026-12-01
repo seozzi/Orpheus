@@ -43,15 +43,37 @@ namespace OrpheusVR
         public string sleepyMurmur = "……오르페우스?";
 
         [Header("크레딧")]
-        public float creditsSeconds = 24f;
-        [TextArea(8, 20)]
+        [Tooltip("크레딧이 올라가는 속도 (m/s). 길이에 맞춰 시간이 정해지고, 끝 블록이 눈높이에 오면 잠시 멈춤")]
+        public float creditsSpeed = 0.2f;
+        public float creditsHoldSeconds = 5f;
+        [TextArea(8, 40)]
+        [Tooltip("수업 공통 표기: 맨 처음 Immersive Media Artists + 조원(영문 & 한글) / 중간 자유 / 맨 끝 학과·과목·교수·기술감독")]
         public string credits =
-            "사랑으로 그린 망설임\n\n\n" +
-            "가상현실입문 5조\n\n" +
-            "기획 · 개발 · 아트\n(팀원 이름)\n\n\n" +
-            "엔딩 침실 텍스처 · 소품 · 창밖 풍경\nPoly Haven (CC0)\n\n" +
-            "Made with Unity · Meta XR SDK\n\n\n\n" +
-            "함께 걸어 주셔서 고맙습니다.";
+            // (맨처음)
+            "<size=88>Immersive Media Artists</size>\n\n" +
+            "<size=58>3D & Sound Assets</size>\n" +
+            "Juhyeon Choi  최주현\n\n" +
+            "<size=58>Team Lead · Development</size>\n" +
+            "Jihee Seo  서지희\n\n" +
+            "<size=58>Video · Scene Setup · Art Director</size>\n" +
+            "Sangjoon Lee  이상준\n\n" +
+            "<size=58>Planning</size>\n" +
+            "Seohyun Lee  이서현\n\n\n\n" +
+            // (중간) 자유롭게
+            "<size=80>사랑으로 그린 망설임</size>\n" +
+            "<size=58>Hesitation, Drawn by Love</size>\n\n" +
+            "가상현실입문 5조 공공인자\n\n\n" +
+            "<size=58>Ending room textures · props · window view</size>\n" +
+            "Poly Haven (CC0)\n\n" +
+            "<size=58>Made with</size>\n" +
+            "Unity · Meta XR SDK\n\n\n\n" +
+            // (맨끝)
+            "서울대학교 연합전공 정보문화학\n" +
+            "2026-2 가상현실입문\n\n" +
+            "<size=58>Program Director / Supervising Professor</size>\n" +
+            "Sunju Park  박선주\n\n" +
+            "<size=58>Technical Director (VR Template & Build)</size>\n" +
+            "Seonghyeon Kim  김성현";
 
         OrpheusFlow flow;
         EndingVeil veil;
@@ -282,17 +304,21 @@ namespace OrpheusVR
             Vector3 center = player.HeadPosition + fwd * 2.6f;
             var roll = OverlayText("Credits", credits, center + Vector3.down * 1.9f, fwd, 0.017f, 4011);
             roll.anchor = TextAnchor.UpperCenter;
-            float rise = 6.2f;
+            // 글 전체 높이를 재서, 마지막 줄(학과·교수 블록)이 눈높이에 올 때까지 올림
+            float height = roll.GetComponent<MeshRenderer>().bounds.size.y;
+            float rise = 1.6f + height;
+            float seconds = rise / Mathf.Max(creditsSpeed, 0.05f);
             var rollMat = roll.GetComponent<MeshRenderer>().sharedMaterial;
             Color rc = rollMat.GetColor("_Color");
-            for (float t = 0f; t < creditsSeconds; t += Time.deltaTime)
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
             {
-                roll.transform.position = center + Vector3.down * 1.9f + Vector3.up * rise * (t / creditsSeconds);
+                roll.transform.position = center + Vector3.down * 1.9f + Vector3.up * rise * (t / seconds);
                 rc.a = Mathf.Clamp01(t / 1.5f);
                 rollMat.SetColor("_Color", rc);
                 RefreshFont(roll);
                 yield return null;
             }
+            yield return new WaitForSeconds(creditsHoldSeconds);
             yield return FadeText(roll, 1f, 0f, 2f);
             flow.stage = OrpheusFlow.Stage.Finished;
         }
