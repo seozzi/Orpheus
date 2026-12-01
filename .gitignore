@@ -45,3 +45,10 @@ CLAUDE.local.md
 # 로컬 전용
 *.slnx
 /Assets/Resources/DevAgentSettings.asset*
+
+# Unity 빌드 부산물 / 임시
+.utmp/
+*_BurstDebugInformation_DoNotShip/
+*_BackUpThisFolder_ButDontShipItWithYourGame/
+/Assets/Screenshots/
+/Assets/Screenshots.meta

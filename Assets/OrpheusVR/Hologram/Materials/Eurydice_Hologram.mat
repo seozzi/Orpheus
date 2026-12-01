@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Eurydice_Hologram
-  m_Shader: {fileID: 4800000, guid: 020f02b94f1a94a16a4fd2d168a237dd, type: 3}
+  m_Shader: {fileID: 4800000, guid: 5a859b374467e492f9f8292f6c57f263, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -29,12 +29,37 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Ambient: 0.62
+    - _AuraMip: 5
+    - _AuraSpread: 0.93
+    - _AuraStrength: 0.7
+    - _BandStrength: 0.18
+    - _BlurMip: 3.5
+    - _BottomFade: 0
     - _Dissolve: 0
+    - _Flicker: 0.25
+    - _Flutter: 0.004
+    - _FlutterSpeed: 1.6
     - _GlowOpacity: 0.12
+    - _HairFlutter: 0.5
+    - _HemHigh: 0.55
+    - _HemLow: 0.04
     - _NoiseScale: 24
+    - _NormalSpread: 0.014
+    - _NormalStrength: 5
     - _Opacity: 0.7
+    - _RimStrength: 0.9
+    - _RimWidth: 3
+    - _ScanAlpha: 0.22
+    - _ScanFreq: 140
+    - _Seed: 0
+    - _Speak: 0
     m_Colors:
+    - _AuraColor: {r: 0.22, g: 0.8, b: 0.75, a: 1}
     - _EdgeColor: {r: 0.14999998, g: 1.5, b: 1.25, a: 1}
+    - _FillColor: {r: 0.24999997, g: 0.54999995, b: 0.6, a: 1}
+    - _KeyDir: {r: 0.35, g: 0.9, b: -0.25, a: 0}
+    - _RimColor: {r: 0.45, g: 1.1, b: 1, a: 1}
     - _Tint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

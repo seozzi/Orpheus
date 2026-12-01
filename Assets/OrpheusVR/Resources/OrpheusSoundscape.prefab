@@ -47,18 +47,18 @@ MonoBehaviour:
   flow: {fileID: 0}
   footstepClips:
   - {fileID: 8300000, guid: 8418103c2d48f4610bd45cbaa458f0fe, type: 3}
-  playerStepVolume: 0.75
+  playerStepVolume: 1
   eurydiceSteps: 1
-  eurydiceStepVolume: 0.45
+  eurydiceStepVolume: 0.7
   eurydicePitch: 1.12
   ambienceClip: {fileID: 8300000, guid: c62e301a2dc964eb1bb890c53459d855, type: 3}
-  bedVolume: 0.18
-  emitterVolume: 0.55
+  bedVolume: 0.5
+  emitterVolume: 1
   emitterEvery: 1
   emitterSideOffset: 2.2
   emitterHeight: 2.4
-  emitterMinDistance: 1.5
-  emitterMaxDistance: 11
+  emitterMinDistance: 4
+  emitterMaxDistance: 25
   emitterPitchRange: {x: 0.9, y: 1.04}
   reverbZones: 1
   reverbPreset: 9
@@ -74,10 +74,10 @@ MonoBehaviour:
   - {fileID: 8300000, guid: e79e083f79e0f4279954967af6fa16b6, type: 3}
   - {fileID: 8300000, guid: cccb78c1f967a48ca84764a1b722ee6d, type: 3}
   - {fileID: 8300000, guid: 02a1463bd07aa410d99e673f475f2873, type: 3}
-  lyreVolume: 0.9
+  lyreVolume: 1
   lyreHintInterval: 6
   lyreHintRange: 14
-  lyreHintVolume: 0.35
-  stoneMelodyVolume: 0.5
-  endingVolume: 0.35
+  lyreHintVolume: 0.6
+  stoneMelodyVolume: 0.8
+  endingVolume: 0.6
   stoneNoteStagger: 0.35

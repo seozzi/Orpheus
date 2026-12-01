@@ -1,0 +1,8 @@
+Poly Haven assets (https://polyhaven.com) — CC0 1.0 Universal (public domain). No attribution required.
+Used for the ending room (Orpheus_Ending_Home). Downloaded 2026-12-01 at 1k resolution for Quest 3.
+
+Textures: plastered_wall, patterned_terracotta_tiling, marble_01, crepe_satin, dark_wood,
+          knitted_fleece, large_sandstone_blocks, multicolored_pebble_floor
+Models:   marble_bust_01 (Rico Cilliers), ceramic_pot (Aron Łyczek), wooden_bowl_01 (Oliver Harries),
+          wicker_basket_02 (Kuutti Siitonen), brass_pot_01 (Rico Cilliers), ceramic_vase_03 (James Ray Cock)
+Sky:      cape_hill (tonemapped JPG of the HDRI, resized to 4096x2048) — window view

@@ -29,6 +29,10 @@ namespace OrpheusVR
         [Tooltip("에우리디케 2D 홀로그램 (EurydiceHologram 프리팹 + EurydiceCompanion)")]
         public EurydiceCompanion eurydice;
         public GameObject handholdGlow;
+        [Tooltip("에우리디케가 다가와 멈추는 거리 (플레이어 발 기준, m). 손을 뻗어 닿을 거리")]
+        public float eurydiceStopDistance = 0.8f;
+        [Tooltip("S1이 끝나고 통로 앞에서 걷는 법 안내창을 띄움")]
+        public bool showWalkTutorial = true;
 
         [Header("S2")]
         public Transform lyre;
@@ -105,17 +109,23 @@ namespace OrpheusVR
             yield return new WaitForSeconds(2f);
             judge.armed = false;
 
-            // 에우리디케 등장, 손 내밀기
+            // 에우리디케 등장: 플레이어는 아직 걷는 법을 모르므로 그녀가 스르르 다가와 손 닿는 거리에서 멈춤
             if (eurydice)
             {
-                // 왼쪽 입구에서 나타나 손잡는 자리 옆까지 걸어옴
                 Vector3 from = eurydiceEnter ? eurydiceEnter.position : player.FeetPosition + player.HeadForwardFlat * 3f;
-                Vector3 to = handhold ? Vector3.Lerp(from, handhold.position, 0.85f) : from;
-                eurydice.Appear(from, to);
+                Vector3 stop = EurydiceStopPoint(from);
+                yield return new WaitForSeconds(eurydice.Approach(from, stop));
+                // 손잡는 자리를 그녀와 나 사이, 손 높이로 옮김
+                if (handhold) handhold.position = HandholdPoint(stop);
             }
-            if (handholdGlow) handholdGlow.SetActive(true);
+            if (handholdGlow)
+            {
+                if (handhold) handholdGlow.transform.position = handhold.position;
+                handholdGlow.SetActive(true);
+            }
+            if (eurydice) eurydice.Reach(); // 손을 내밀며
             subtitle.Say(EURY, "다시 만나면, 이렇게 내 손을 잡아 줘.");
-            subtitle.Say(NARR, "(그녀의 손을 잡으세요. 손을 뻗거나, 가까이 가서 A 버튼)", 6f);
+            subtitle.Say(NARR, "(그녀의 손을 잡으세요. 빛나는 곳에 손을 뻗거나 A 버튼)", 6f);
             while (!player.Reached(handhold) && !DebugSkip()) yield return null;
             player.Haptic(0.5f, 0.35f);
             if (handholdGlow) handholdGlow.SetActive(false);
@@ -133,6 +143,26 @@ namespace OrpheusVR
             if (eurydice) eurydice.StartFollowing(); // 이제부터 플레이어 뒤에서 따라옴 (뒤돌아보면 보임)
             yield return player.Fade(0f, 1f);
             BeginJourney();
+            if (showWalkTutorial) WalkTutorial.Show(player); // 통로를 앞에 두고 걷는 법 안내
+        }
+
+        /// <summary>플레이어 정면에서 그녀가 들어온 쪽으로 살짝 비켜선, 손 닿는 거리의 자리</summary>
+        Vector3 EurydiceStopPoint(Vector3 from)
+        {
+            Vector3 feet = player.FeetPosition, fwd = player.HeadForwardFlat;
+            Vector3 toFrom = from - feet; toFrom.y = 0f;
+            float side = Vector3.Dot(toFrom, Vector3.Cross(Vector3.up, fwd)) >= 0f ? 1f : -1f;
+            Vector3 dir = Quaternion.AngleAxis(side * 12f, Vector3.up) * fwd;
+            return feet + dir * eurydiceStopDistance;
+        }
+
+        Vector3 HandholdPoint(Vector3 eurydiceFeet)
+        {
+            Vector3 feet = player.FeetPosition;
+            Vector3 toMe = feet - eurydiceFeet; toMe.y = 0f;
+            Vector3 p = eurydiceFeet + (toMe.sqrMagnitude > 1e-4f ? toMe.normalized : Vector3.zero) * Mathf.Min(0.35f, toMe.magnitude * 0.45f);
+            p.y = player.HeadPosition.y - 0.6f; // 대략 허리~손 높이
+            return p;
         }
 
         void BeginJourney()
@@ -207,7 +237,7 @@ namespace OrpheusVR
         void UpdateWarning()
         {
             if (!judge || !judge.armed || !judge.IsWarning) { subtitle.SetStatus(""); return; }
-            subtitle.SetStatus(judge.practice ? "(이 각도부터 경고가 울린다)" : judge.Hold01 > 0f ? "돌아보지 마라!" : "돌아보지 마라.");
+            subtitle.SetStatus(judge.practice ? "(이 각도부터 경고가 울린다)" : judge.Hold01 > 0f ? "<color=#FF9E61>하데스</color>\n오르페우스, 뒤돌아보지 마라!" : "<color=#FF9E61>하데스</color>\n오르페우스, 뒤돌아보지 마라.");
             if (Time.time >= nextWarnPulse)
             {
                 player.Haptic(0.15f + 0.6f * judge.Warning01, 0.08f);
@@ -246,7 +276,7 @@ namespace OrpheusVR
             player.locomotionEnabled = false;
             player.Haptic(0.5f, 0.6f);
             subtitle.Clear();
-            if (eurydice) eurydice.Reveal();
+            if (eurydice) { eurydice.Reveal(); eurydice.Reach(); }
             subtitle.Say(HADES, "너는 뒤를 돌아보는 길을 선택했다. 두 사람은 영원히 이 지하 세계에 함께 머문다.");
             yield return WaitSubtitles(1f);
             recorder.Reveal(endingGaze);
@@ -297,7 +327,11 @@ namespace OrpheusVR
             }
             while (t < 2f) { t += Time.deltaTime; RenderSettings.fogDensity = Mathf.Lerp(from, fogBase, t / 2f); yield return null; }
             subtitle.Say(NARR, "(길 위쪽에서 빛이 새어든다. 최종 출구다)");
-            if (!lost) subtitle.Say(NARR, "(뒤에서 에우리디케가 리라 선율을 작게 따라 부르다, 아픈 숨에 끊긴다)", 5f);
+            if (!lost)
+            {
+                subtitle.Say(EURY, "너의 선율이 들려. 나도 함께 따라 부를게.");
+                subtitle.Say(NARR, "(뒤에서 에우리디케가 리라 선율을 작게 따라 부르다, 아픈 숨에 끊긴다)", 5f);
+            }
         }
 
         static IEnumerator Rise(Transform s, float height, float seconds)
@@ -376,7 +410,7 @@ namespace OrpheusVR
             if (choseWait && !lost)
             {
                 subtitle.Say(EURY, "우리 드디어 온전히 밖으로 나왔어! 나를 뒤돌아봐도 돼, 오르페우스.");
-                if (eurydice && reunion) eurydice.StandAt(reunion.position, false);
+                if (eurydice && reunion) { eurydice.StandAt(reunion.position, false); eurydice.Reach(); }
             }
             else
             {

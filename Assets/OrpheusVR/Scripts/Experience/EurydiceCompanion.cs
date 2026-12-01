@@ -78,6 +78,32 @@ namespace OrpheusVR
             Run(Walk(from, to, walkSeconds));
         }
 
+        /// <summary>
+        /// from에서 나타나 to까지 스르르 미끄러지듯 다가옴 (S1: 플레이어가 아직 걷는 법을 모르므로 그녀가 다가옴).
+        /// 다 다가올 때까지 걸리는 시간(초)을 돌려줌
+        /// </summary>
+        public float Approach(Vector3 from, Vector3 to, float speed = 0.85f, float minSeconds = 2.2f, float maxSeconds = 6f)
+        {
+            if (!actor) return 0f;
+            Following = false;
+            actor.SetOpacity(0.7f);
+            actor.SetPose(EurydiceHologramActor.Pose.Standing);
+            actor.SetFeet(from);
+            actor.Fade(true);
+            Vector3 d = to - from; d.y = 0f;
+            float seconds = Mathf.Clamp(d.magnitude / Mathf.Max(speed, 0.05f), minSeconds, maxSeconds);
+            Run(Glide(from, to, seconds, 0.35f));
+            return seconds + 0.35f;
+        }
+
+        IEnumerator Glide(Vector3 a, Vector3 b, float seconds, float delay)
+        {
+            if (delay > 0f) yield return new WaitForSeconds(delay); // 디졸브로 모습이 잡힌 뒤 움직임
+            for (float t = 0f; t < seconds; t += Time.deltaTime) { actor.SetFeet(Vector3.Lerp(a, b, Mathf.SmoothStep(0f, 1f, t / seconds))); yield return null; }
+            actor.SetFeet(b);
+            routine = null;
+        }
+
         IEnumerator Walk(Vector3 a, Vector3 b, float seconds)
         {
             for (float t = 0f; t < seconds; t += Time.deltaTime) { actor.SetFeet(Vector3.Lerp(a, b, t / seconds)); yield return null; }
@@ -153,6 +179,12 @@ namespace OrpheusVR
             actor.SetOpacity(ghost ? ghostOpacity : 1f);
             actor.SetFeet(p);
             actor.Fade(true, fadeSeconds);
+        }
+
+        /// <summary>손을 내미는 동작 (영상 홀로그램일 때. 1회 후 서기로)</summary>
+        public void Reach()
+        {
+            if (actor) actor.PlayReach();
         }
 
         /// <summary>그 자리에서 일어나 또렷해짐 ('함께 남기')</summary>

@@ -144,6 +144,8 @@ namespace OrpheusVR.Editor
                 holo.name = "Eurydice (hologram)";
                 var actor = holo.GetComponent<OrpheusVR.Hologram.EurydiceHologramActor>();
                 if (actor && centerEye) actor.viewer = centerEye.GetComponent<Camera>();
+                var video = holo.GetComponent<OrpheusVR.Hologram.HologramVideoSource>(); // 그린 스크린 영상 홀로그램
+                if (video && centerEye) video.viewer = centerEye;
                 var companion = holo.AddComponent<EurydiceCompanion>();
                 companion.actor = actor; companion.player = player; companion.route = route;
                 flow.eurydice = companion;

@@ -53554,6 +53554,8 @@ MonoBehaviour:
   handhold: {fileID: 1957838711}
   eurydice: {fileID: 1528982048}
   handholdGlow: {fileID: 522499553}
+  eurydiceStopDistance: 0.8
+  showWalkTutorial: 1
   lyre: {fileID: 834622468}
   alternateGuide: {fileID: 846874026}
   deadEnd: {fileID: 817906456}
@@ -53627,6 +53629,10 @@ MonoBehaviour:
   followSpeed: 2.5
   characterSize: 0.012
   wrap: 24
+  hadesColor: {r: 1, g: 0.62, b: 0.38, a: 1}
+  eurydiceColor: {r: 0.6, g: 0.95, b: 0.9, a: 1}
+  spiritColor: {r: 0.74, g: 0.7, b: 0.9, a: 1}
+  narrationColor: {r: 0.78, g: 0.8, b: 0.8, a: 1}
 --- !u!114 &284377256
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -53699,6 +53705,8 @@ Transform:
   - {fileID: 1058612783}
   - {fileID: 1528982046}
   - {fileID: 522499556}
+  - {fileID: 1506560436}
+  - {fileID: 423051165}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &294975308
@@ -70779,6 +70787,72 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 419136070}
   m_Mesh: {fileID: 4300000, guid: 7f91a8c509d25443a872bfc5619d86e0, type: 2}
+--- !u!1 &423051164
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 423051165}
+  - component: {fileID: 423051166}
+  m_Layer: 0
+  m_Name: Spirits (chorus)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &423051165
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 423051164}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 284377258}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &423051166
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 423051164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83c11e4c9c2b445a0b6198f401b4a6d7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::OrpheusVR.SpiritChorus
+  flow: {fileID: 284377253}
+  subtitle: {fileID: 284377255}
+  spiritPrefab: {fileID: 7369165370160955493, guid: a2f9652dbc5cc4dc5a1c0ac44bf3dc54, type: 3}
+  variants:
+  - {fileID: 2800000, guid: 787ccb05b81764a4bae434718bccb526, type: 3}
+  - {fileID: 2800000, guid: 7a151dc547091448dbd6d2ab2d5c2932, type: 3}
+  - {fileID: 2800000, guid: c665cbe166f904b0f8f9110f2b2ec4a5, type: 3}
+  count: 4
+  speakerName: "\uC815\uB839"
+  passageWhispers:
+  - "\uADF8\uB140\uAC00 \uACFC\uC5F0 \uB530\uB77C\uC624\uACE0 \uC788\uC744\uAE4C?"
+  - "\uC8FD\uC740 \uC790\uB294 \uB2E4\uC2DC \uC0B4\uC544\uB0A0 \uC218 \uC5C6\uC5B4."
+  floodWhispers:
+  - "\uADF8\uB140\uAC00 \uACFC\uC5F0 \uB530\uB77C\uC624\uACE0 \uC788\uC744\uAE4C?"
+  - "\uC8FD\uC740 \uC790\uB294 \uB2E4\uC2DC \uC0B4\uC544\uB0A0 \uC218 \uC5C6\uC5B4."
+  firstWhisperDelay: 2.5
+  whisperInterval: 8
+  whisperSeconds: 3.6
+  ahead: 2.8
+  height: 0.25
+  radius: 1.5
+  follow: 1.2
 --- !u!1 &425806069
 GameObject:
   m_ObjectHideFlags: 0
@@ -118258,8 +118332,9 @@ MonoBehaviour:
   armSwingEnabled: 1
   armSwingRequireGrip: 0
   armSwingMinSpeed: 0.35
-  armSwingGain: 1.2
-  armSwingMaxSpeed: 2
+  armSwingBaseSpeed: 1.5
+  armSwingSpeedGain: 0.3
+  armSwingTopSpeed: 2.1
   armSwingOneHandFactor: 0.3
   armSwingSmoothing: 6
   armSwingStopSmoothing: 10
@@ -260296,6 +260371,10 @@ PrefabInstance:
       propertyPath: _trackingOriginType
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 11400000, guid: 126d619cf4daa52469682f85c1378b4a, type: 3}
+      propertyPath: _enableDynamicResolution
+      value: 1
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
@@ -271730,6 +271809,84 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1505423910}
   m_Mesh: {fileID: 4300000, guid: 72954c45c7dd34596b0a88de9e053f1b, type: 2}
+--- !u!1001 &1506560435
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 284377258}
+    m_Modifications:
+    - target: {fileID: 1281229835028384818, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1281229835028384818, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.4
+      objectReference: {fileID: 0}
+    - target: {fileID: 1281229835028384818, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 1281229835028384818, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1281229835028384818, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1281229835028384818, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1281229835028384818, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1281229835028384818, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1281229835028384818, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1281229835028384818, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2607116986075189758, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: flow
+      value: 
+      objectReference: {fileID: 284377253}
+    - target: {fileID: 2607116986075189758, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: subtitle
+      value: 
+      objectReference: {fileID: 284377255}
+    - target: {fileID: 2607116986075189758, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: chamberAnchor
+      value: 
+      objectReference: {fileID: 1726727381}
+    - target: {fileID: 4922480363834655068, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: m_Name
+      value: Hades (hologram)
+      objectReference: {fileID: 0}
+    - target: {fileID: 7864558886282007546, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+      propertyPath: viewer
+      value: 
+      objectReference: {fileID: 1409104085}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+--- !u!4 &1506560436 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1281229835028384818, guid: 49466f6398bc84cc997b65babbd0763c, type: 3}
+  m_PrefabInstance: {fileID: 1506560435}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1515048471
 GameObject:
   m_ObjectHideFlags: 0
@@ -276777,6 +276934,14 @@ PrefabInstance:
       propertyPath: m_Name
       value: Eurydice (hologram)
       objectReference: {fileID: 0}
+    - target: {fileID: 2642182670674391016, guid: eeb59f795a3004651b387c863ee67b8e, type: 3}
+      propertyPath: viewer
+      value: 
+      objectReference: {fileID: 1409104085}
+    - target: {fileID: 3886449848424494273, guid: eeb59f795a3004651b387c863ee67b8e, type: 3}
+      propertyPath: viewer
+      value: 
+      objectReference: {fileID: 1409104085}
     - target: {fileID: 7252687604653950080, guid: eeb59f795a3004651b387c863ee67b8e, type: 3}
       propertyPath: m_LocalPosition.x
       value: -1.3
@@ -341065,6 +341230,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1837138452}
   - component: {fileID: 1837138453}
+  - component: {fileID: 1837138454}
   m_Layer: 0
   m_Name: Exit key spot
   m_TagString: Untagged
@@ -341152,6 +341318,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &1837138454
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1837138451}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &1841885915
 GameObject:
   m_ObjectHideFlags: 0
