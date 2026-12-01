@@ -51,10 +51,14 @@ namespace OrpheusVR
         public string credits =
             // (맨처음)
             "<size=88>Immersive Media Artists</size>\n\n" +
-            "(Member Name  조원 이름)\n" +
-            "(Member Name  조원 이름)\n" +
-            "(Member Name  조원 이름)\n" +
-            "(Member Name  조원 이름)\n\n\n\n" +
+            "<size=58>3D & Sound Assets</size>\n" +
+            "Juhyeon Choi  최주현\n\n" +
+            "<size=58>Team Lead · Development</size>\n" +
+            "Jihee Seo  서지희\n\n" +
+            "<size=58>Video · Scene Setup · Art Director</size>\n" +
+            "Sangjoon Lee  이상준\n\n" +
+            "<size=58>Planning</size>\n" +
+            "Seohyun Lee  이서현\n\n\n\n" +
             // (중간) 자유롭게
             "<size=80>사랑으로 그린 망설임</size>\n" +
             "<size=58>Hesitation, Drawn by Love</size>\n\n" +
