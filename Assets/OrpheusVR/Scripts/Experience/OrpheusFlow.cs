@@ -78,6 +78,12 @@ namespace OrpheusVR
         {
             if (water) waterBase = water.position.y;
             fogBase = RenderSettings.fogDensity;
+            // 회전 경고 연출 (붉은 비네트 + 점점 빨라지는 경고음)
+            if (!GetComponent<LookBackWarningFX>())
+            {
+                var fx = gameObject.AddComponent<LookBackWarningFX>();
+                fx.judge = judge; fx.player = player;
+            }
             if (eurydice) eurydice.Hide(0f);
             if (handholdGlow) handholdGlow.SetActive(false);
             if (alternateGuide) alternateGuide.SetActive(false);
@@ -230,11 +236,11 @@ namespace OrpheusVR
             }
         }
 
-        // ── 회전 경고: 상태 문구 + 진동 (경고 음성·경고음은 다음 단계) ─────────
+        // ── 회전 경고: 하데스 대사 + 진동 (붉은 비네트·경고음은 LookBackWarningFX) ─────────
         void UpdateWarning()
         {
             if (!judge || !judge.armed || !judge.IsWarning) { subtitle.SetStatus(""); return; }
-            subtitle.SetStatus(judge.practice ? "(이 각도부터 경고가 울린다)" : judge.Hold01 > 0f ? "<color=#FF9E61>하데스</color>\n오르페우스, 뒤돌아보지 마라!" : "<color=#FF9E61>하데스</color>\n오르페우스, 뒤돌아보지 마라.");
+            subtitle.SetStatus(judge.practice ? "" : judge.Hold01 > 0f ? "<color=#FF9E61>하데스</color>\n오르페우스, 뒤돌아보지 마라!" : "<color=#FF9E61>하데스</color>\n오르페우스, 뒤돌아보지 마라.");
             if (Time.time >= nextWarnPulse)
             {
                 player.Haptic(0.15f + 0.6f * judge.Warning01, 0.08f);
