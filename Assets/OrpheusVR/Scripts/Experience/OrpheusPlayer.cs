@@ -52,6 +52,8 @@ namespace OrpheusVR
         [Header("Desktop preview")]
         public float desktopEyeHeight = 1.6f;
         public float mouseSensitivity = 0.12f;
+        [Tooltip("데스크톱 미리보기: ←/→ 키 회전 속도(도/초)")]
+        public float keyTurnSpeed = 90f;
 
         [Header("Interaction")]
         [Tooltip("손이 이 거리 안에 들어오면 버튼 없이도 닿은 것으로 판정 (m)")]
@@ -138,6 +140,8 @@ namespace OrpheusVR
                 {
                     move.x = (kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0);
                     move.y = (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0);
+                    float turn = (kb.rightArrowKey.isPressed ? 1 : 0) - (kb.leftArrowKey.isPressed ? 1 : 0);
+                    if (turn != 0f) transform.Rotate(0f, turn * keyTurnSpeed * Time.deltaTime, 0f);
                 }
                 var mouse = Mouse.current;
                 if (mouse != null && mouse.rightButton.isPressed)
