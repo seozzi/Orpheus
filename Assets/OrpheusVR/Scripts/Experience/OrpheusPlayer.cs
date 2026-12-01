@@ -20,7 +20,7 @@ namespace OrpheusVR
         public Transform head;
 
         [Header("Movement")]
-        public float moveSpeed = 1.3f;
+        public float moveSpeed = 2.6f;
         [Tooltip("오른손 스틱 스냅 회전 각도. 0이면 스냅 회전 끔 (몸으로만 회전)")]
         public float snapAngle = 30f;
         [Range(0f, 0.9f)] public float deadZone = 0.2f;
@@ -35,11 +35,11 @@ namespace OrpheusVR
         [Tooltip("이보다 느린 팔 움직임(앞뒤 성분, m/s)은 무시")]
         public float armSwingMinSpeed = 0.35f;
         [Tooltip("흔들기가 인정되면 바로 나오는 기본 걷기 속도 (m/s). 작게 흔들어도 이 속도로 걸음")]
-        public float armSwingBaseSpeed = 1.5f;
+        public float armSwingBaseSpeed = 3f;
         [Tooltip("기본 속도 위로, 팔을 더 세게 흔들수록 추가되는 속도 배율. 작을수록 크게 휘저어도 속도 차이가 적음")]
-        public float armSwingSpeedGain = 0.3f;
+        public float armSwingSpeedGain = 0.6f;
         [Tooltip("팔 흔들기 최고 속도 (m/s)")]
-        public float armSwingTopSpeed = 2.1f;
+        public float armSwingTopSpeed = 4.2f;
         [Tooltip("한 손만 움직일 때 인정 비율 (양손이 서로 반대로 흔들리면 1)")]
         [Range(0f, 1f)] public float armSwingOneHandFactor = 0.3f;
         [Tooltip("속도가 따라가는 빠르기. 클수록 즉각 반응, 작을수록 부드러움")]
@@ -48,6 +48,12 @@ namespace OrpheusVR
         public float armSwingStopSmoothing = 10f;
         [Tooltip("팔이 앞뒤 끝에서 잠깐 멈추는 순간에도 속도가 끊기지 않게 최근 최대값을 유지하는 시간 (초)")]
         public float armSwingHoldSeconds = 0.3f;
+
+        [Header("Headset height (헤드셋 눈높이)")]
+        [Tooltip("헤드셋 높이 미세 조정 (m). 실제 키(바닥 기준 추적)에 더함. 보통 0")]
+        public float xrHeightOffset = 0f;
+        [Tooltip("헤드셋이 바닥 기준이 아닌 눈높이 기준으로 추적될 때 대신 쓰는 눈높이 (m)")]
+        public float xrFallbackEyeHeight = 1.65f;
 
         [Header("Desktop preview")]
         public float desktopEyeHeight = 1.6f;
@@ -61,6 +67,9 @@ namespace OrpheusVR
 
         CharacterController body;
         OVRScreenFade fader;
+        readonly System.Collections.Generic.List<XRInputSubsystem> inputSubsystems = new System.Collections.Generic.List<XRInputSubsystem>();
+        bool originChecked;
+        float xrOriginOffset;
         float pitch, fallSpeed;
         bool turnReady = true;
         Vector3 lastLeftLocal, lastRightLocal;
@@ -109,9 +118,35 @@ namespace OrpheusVR
         void ApplyEyeHeight()
         {
             if (!rig || !rig.trackingSpace) return;
-            // 헤드셋은 바닥 기준 추적이라 0, 데스크톱은 눈높이만큼 올림
-            rig.trackingSpace.localPosition = IsXR ? Vector3.zero : Vector3.up * desktopEyeHeight;
+            if (IsXR) EnsureFloorOrigin();
+            // 헤드셋은 바닥 기준 추적(실제 키 그대로)이라 0 (+미세 조정), 바닥 기준을 못 쓰면 대신 눈높이만큼 올림. 데스크톱은 눈높이만큼
+            float y = IsXR ? xrOriginOffset + xrHeightOffset : desktopEyeHeight;
+            rig.trackingSpace.localPosition = Vector3.up * y;
             if (IsXR) rig.trackingSpace.localRotation = Quaternion.identity;
+        }
+
+        /// <summary>
+        /// 추적 원점을 바닥(Floor)으로 요청하고 실제 모드를 확인 (한 번만).
+        /// 눈높이(Device) 모드로 남으면 머리가 리그 바닥 근처에서 시작해 키가 낮게 느껴지므로 xrFallbackEyeHeight만큼 보정.
+        /// </summary>
+        void EnsureFloorOrigin()
+        {
+            if (originChecked) return;
+            if (OVRManager.instance && OVRManager.instance.trackingOriginType != OVRManager.TrackingOrigin.FloorLevel)
+                OVRManager.instance.trackingOriginType = OVRManager.TrackingOrigin.FloorLevel;
+            SubsystemManager.GetSubsystems(inputSubsystems);
+            foreach (var s in inputSubsystems)
+            {
+                if (s == null || !s.running) continue;
+                if ((s.GetSupportedTrackingOriginModes() & TrackingOriginModeFlags.Floor) != 0 && s.GetTrackingOriginMode() != TrackingOriginModeFlags.Floor)
+                    s.TrySetTrackingOriginMode(TrackingOriginModeFlags.Floor);
+                var mode = s.GetTrackingOriginMode();
+                if (mode == TrackingOriginModeFlags.Unknown) return; // 아직 준비 전: 다음 프레임에 다시
+                xrOriginOffset = mode == TrackingOriginModeFlags.Device ? xrFallbackEyeHeight : 0f;
+                originChecked = true;
+                Debug.Log("[OrpheusPlayer] 추적 원점 " + mode + ", 높이 보정 " + xrOriginOffset + "m");
+                return;
+            }
         }
 
         void Update()

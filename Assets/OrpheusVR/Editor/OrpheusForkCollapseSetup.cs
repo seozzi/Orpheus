@@ -16,6 +16,7 @@ namespace OrpheusVR.Editor
         const string RockMaterial = "Assets/OrpheusVR/Materials/KeyVisual/KV Wet basalt.mat";
         const string DustMaterial = "Assets/OrpheusVR/Materials/KeyVisual/KV Mist.mat";
         const string GlowMaterial = "Assets/OrpheusVR/Materials/KeyVisual/KV Glow additive.mat";
+        const string EndVoidMaterial = "Assets/OrpheusVR/Materials/Left path void.mat";
         static readonly string[] RockMeshes =
         {
             "Assets/OrpheusVR/Meshes/KeyVisual/KV_Boulder_0.asset",
@@ -104,6 +105,7 @@ namespace OrpheusVR.Editor
             fc.rockMeshes = RockMeshes.Select(AssetDatabase.LoadAssetAtPath<Mesh>).Where(m => m).ToArray();
             fc.rockMaterial = AssetDatabase.LoadAssetAtPath<Material>(RockMaterial);
             fc.dustMaterial = AssetDatabase.LoadAssetAtPath<Material>(DustMaterial);
+            fc.endVoidMaterial = AssetDatabase.LoadAssetAtPath<Material>(EndVoidMaterial); // 왼쪽 길 끝을 어둠으로 가림
 
             return "갈림길 낙석 연결: 낙석 지점 " + point.position + ", 숨길 입구 기둥 " + formations.Length + "개, 바위 메시 " + fc.rockMeshes.Length + "개";
         }

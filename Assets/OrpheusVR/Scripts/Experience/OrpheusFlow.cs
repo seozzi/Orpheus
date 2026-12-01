@@ -87,6 +87,8 @@ namespace OrpheusVR
             if (eurydice) eurydice.Hide(0f);
             if (handholdGlow) handholdGlow.SetActive(false);
             if (alternateGuide) alternateGuide.SetActive(false);
+            // 하데스의 방에서는 걷지 않음: 팔 흔들기·스틱 이동은 귀환 통로(BeginJourney)부터
+            player.locomotionEnabled = false;
             yield return null;
             yield return null; // 헤드셋 추적이 잡힐 때까지 한두 프레임
 
@@ -172,6 +174,8 @@ namespace OrpheusVR
         {
             journeyStarted = true;
             stage = Stage.Passage;
+            player.armSwingEnabled = true;
+            player.locomotionEnabled = true; // 동굴 귀환 통로에서만 걷기 허용
             judge.practice = false;
             judge.armed = true;
             recorder.Begin();
@@ -405,6 +409,7 @@ namespace OrpheusVR
         {
             stage = Stage.Epilogue;
             judge.armed = false;
+            player.armSwingEnabled = false; // 동굴 밖에서는 팔 흔들기 걷기 끔
             if (OrpheusEnding.TakeOver(this)) return; // 새 엔딩: 흰빛 → 그리스 집 침실 → 문구 → 크레딧
             recorder.Reveal(endingGaze);
             StartCoroutine(Epilogue());

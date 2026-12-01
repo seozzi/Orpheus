@@ -38,6 +38,16 @@ namespace OrpheusVR
         [Tooltip("돌아온 뒤 켜는 오른쪽 길 안내 (비우면 flow.alternateGuide)")]
         public GameObject alternateGuide;
 
+        [Header("왼쪽 길 끝 가리기 (길이 계속 이어져 보이게)")]
+        [Tooltip("막다른 끝 앞에 겹쳐 세우는 부드러운 검은 막 재질 (가장자리가 투명한 원형 그라데이션). 비우면 생략")]
+        public Material endVoidMaterial;
+        [Tooltip("막다른 끝에서 갈림길 쪽으로 각 막까지의 거리 (m). 앞쪽 막일수록 옅게")]
+        public float[] endVoidDistances = { 0.4f, 1.6f, 3.0f };
+        [Tooltip("각 막의 불투명도 (endVoidDistances와 같은 순서)")]
+        public float[] endVoidAlphas = { 1f, 0.8f, 0.5f };
+        [Tooltip("막 크기 (가로, 세로 m). 통로 단면보다 조금 크게")]
+        public Vector2 endVoidSize = new Vector2(8f, 6.5f);
+
         [Header("낙석")]
         public Mesh[] rockMeshes;
         public Material rockMaterial;
@@ -77,6 +87,7 @@ namespace OrpheusVR
             if (flow) flow.guideShown = true; // 기존 '막다른 끝에서 안내' 대신 이 부품이 처리
             if (hideAtStart != null) foreach (var go in hideAtStart) if (go) go.SetActive(false);
             if (lure) lure.SetActive(true);
+            BuildEndVoid();
 
             if (collapsePoint)
             {
@@ -113,6 +124,43 @@ namespace OrpheusVR
                 bool back = route ? !route.InDeadEnd(feet) && Flat(feet - collapsePoint.position) > triggerDistance + 1f
                                   : Flat(feet - collapsePoint.position) > triggerDistance + 4f;
                 if (back) Return();
+            }
+        }
+
+        /// <summary>
+        /// 막다른 끝 벽이 보이지 않도록, 끝 앞에 가장자리가 투명한 검은 막을 몇 겹 세움 (갈림길 쪽을 향함).
+        /// 플레이어는 낙석 지점(끝에서 약 10m 앞)에서 막히므로 가까이서 볼 일이 없고, 멀리서는 통로가 어둠 속으로 계속 이어지는 것처럼 보임.
+        /// </summary>
+        void BuildEndVoid()
+        {
+            if (!endVoidMaterial || !route || route.deadEndBranch == null || route.deadEndBranch.Length < 2) return;
+            var br = route.deadEndBranch;
+            Transform end = br[br.Length - 1], prev = br[br.Length - 2];
+            if (!end || !prev) return;
+            Vector3 back = prev.position - end.position; back.y = 0f; // 끝 → 갈림길 쪽
+            if (back.sqrMagnitude < 1e-4f) return;
+            back.Normalize();
+            var root = new GameObject("Left path end void").transform;
+            root.SetParent(transform, false);
+            var block = new MaterialPropertyBlock();
+            for (int i = 0; i < endVoidDistances.Length; i++)
+            {
+                Vector3 p = end.position + back * endVoidDistances[i];
+                Vector3 floor = FloorBelow(p);
+                var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                q.name = "Void " + i;
+                Destroy(q.GetComponent<Collider>());
+                q.transform.SetParent(root, false);
+                q.transform.position = floor + Vector3.up * endVoidSize.y * 0.42f;
+                q.transform.rotation = Quaternion.LookRotation(-back, Vector3.up); // 앞면이 갈림길 쪽
+                q.transform.localScale = new Vector3(endVoidSize.x, endVoidSize.y, 1f);
+                var r = q.GetComponent<MeshRenderer>();
+                r.sharedMaterial = endVoidMaterial;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                float a = i < endVoidAlphas.Length ? endVoidAlphas[i] : 0.5f;
+                block.SetColor("_BaseColor", new Color(0f, 0f, 0f, a));
+                r.SetPropertyBlock(block);
             }
         }
 

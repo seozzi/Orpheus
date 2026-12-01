@@ -245,6 +245,8 @@ namespace OrpheusVR
             yield return new WaitForSeconds(0.6f);
 
             // 눈을 뜸: 흰빛이 천천히 걷힘
+            // 침실에서는 팔 흔들기 걷기 끔 (동굴 귀환 구간 전용). 실제로 걷거나 스틱으로만 이동
+            player.armSwingEnabled = false;
             player.locomotionEnabled = true;
             if (veil) yield return veil.FadeTo(Color.white, 0f, wakeSeconds);
             if (home.tablet) home.tablet.Draw(record);
