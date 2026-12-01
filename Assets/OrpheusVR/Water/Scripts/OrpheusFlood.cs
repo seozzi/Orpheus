@@ -690,7 +690,7 @@ namespace OrpheusVR
             var noise = ps.noise; noise.enabled = true; noise.strength = 0.5f; noise.frequency = 1.2f; noise.quality = ParticleSystemNoiseQuality.Low;
             var r = ps.GetComponent<ParticleSystemRenderer>();
             r.renderMode = ParticleSystemRenderMode.Stretch;
-            r.velocityScale = 0.09f; r.lengthScale = 2.4f;
+            r.velocityScale = 0.045f; r.lengthScale = 1.2f;
             r.maxParticleSize = 0.2f;
             r.sharedMaterial = dropMat;
             return ps;
@@ -727,7 +727,7 @@ namespace OrpheusVR
             sh.rotation = new Vector3(-90f, 0f, 0f);
             var col = ps.colorOverLifetime; col.enabled = true; col.color = FadeGradient(0.02f, 0.6f, 1f);
             var r = ps.GetComponent<ParticleSystemRenderer>();
-            r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.08f; r.lengthScale = 2.2f;
+            r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.04f; r.lengthScale = 1.1f;
             if (dropMat) r.sharedMaterial = dropMat;
             return ps;
         }
@@ -865,7 +865,7 @@ namespace OrpheusVR
                 side.Normalize();
                 Vector3 nrm = Vector3.Cross(side, T).normalized;
                 float r = Mathf.Lerp(r0, r1, Mathf.Sqrt(u)) * scale;
-                float alpha = Mathf.SmoothStep(0f, 1f, len / 0.45f) * Mathf.Lerp(1f, 0.7f, Mathf.SmoothStep(0.85f, 1f, u));
+                float alpha = Mathf.SmoothStep(0f, 1f, len / 0.9f) * Mathf.Lerp(1f, 0.7f, Mathf.SmoothStep(0.85f, 1f, u));
                 for (int q = 0; q <= CoreSides; q++)
                 {
                     float ang = q / (float)CoreSides * Mathf.PI * 2f;
