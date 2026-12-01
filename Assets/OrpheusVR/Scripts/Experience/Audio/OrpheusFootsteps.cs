@@ -74,7 +74,7 @@ namespace OrpheusVR
                 a.playOnAwake = false;
                 a.loop = false;
                 a.spatialBlend = spatialBlend;
-                a.spatialize = spatialBlend > 0.5f;
+                a.spatialize = false; // Meta XR Audio 스페이셜라이저 대신 Unity 기본 3D 패닝 (OrpheusSoundscape.MakeSource 참고)
                 a.rolloffMode = AudioRolloffMode.Logarithmic;
                 a.minDistance = minDistance;
                 a.maxDistance = maxDistance;

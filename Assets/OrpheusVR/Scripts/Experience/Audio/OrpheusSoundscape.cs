@@ -227,7 +227,9 @@ namespace OrpheusVR
             a.playOnAwake = false;
             a.loop = loop;
             a.spatialBlend = spatial;
-            a.spatialize = spatial > 0.5f; // Meta XR Audio (프로젝트 Spatializer)
+            // Meta XR Audio 스페이셜라이저는 쓰지 않음: 퀘스트 빌드에서 스페이셜라이저를 거친 소리(스테레오 앰비언스·리라 연주 등)가
+            // 들리지 않는 문제가 있어, Unity 기본 3D 패닝(spatialBlend)만으로 방향·거리감을 냄
+            a.spatialize = false;
             a.rolloffMode = AudioRolloffMode.Logarithmic;
             a.dopplerLevel = 0f;
             a.reverbZoneMix = 1f;
@@ -289,7 +291,7 @@ namespace OrpheusVR
                 // 내가 연주하는 소리: 오른손 위치에서
                 Vector3 p = flow.player ? flow.player.RightHandPosition : flow.lyre ? flow.lyre.position : transform.position;
                 lyreSource.transform.position = p;
-                lyreSource.spatialBlend = 0.7f; lyreSource.spatialize = true;
+                lyreSource.spatialBlend = 0.7f; lyreSource.spatialize = false;
                 lyreSource.PlayOneShot(lyrePerformance, lyreVolume);
                 duckUntil = Time.time + Mathf.Max(3f, lyrePerformance.length);
             }

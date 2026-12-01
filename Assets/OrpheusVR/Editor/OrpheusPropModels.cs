@@ -19,6 +19,11 @@ namespace OrpheusVR.EditorTools
         public const string HourglassFbx = Root + "/Hourglass/Hourglass.fbx";
         const string LyreModelName = "Lyre model (PR-01)";
         const string HourglassModelName = "Hourglass model (PR-04)";
+        /// <summary>
+        /// 동굴 리라의 정면(꽃이 달린 면, 모델 기본 +Z)이 통로에서 다가오는 플레이어를 보도록 돌리는 각도.
+        /// 리라(13.5, 30) 기준 다가오는 방향은 Waypoint 02(6, 26) 쪽 = (-9, -4) → yaw -114°.
+        /// </summary>
+        const float LyreYaw = -114f;
 
         [MenuItem("Tools/Orpheus VR/Replace Lyre and Hourglass Models")]
         public static void ReplaceInOpenScenes()
@@ -32,7 +37,7 @@ namespace OrpheusVR.EditorTools
                 foreach (var root in scene.GetRootGameObjects())
                 {
                     var lyre = FindDeep(root.transform, "S2-1 - Lyre pickup");
-                    if (lyre && FitModel(lyre, LyreFbx, LyreModelName, 0f)) { n++; EditorSceneManager.MarkSceneDirty(scene); }
+                    if (lyre && FitModel(lyre, LyreFbx, LyreModelName, LyreYaw)) { n++; EditorSceneManager.MarkSceneDirty(scene); }
                     var hour = FindDeep(root.transform, "WAIT - hourglass interaction");
                     if (hour && FitModel(hour, HourglassFbx, HourglassModelName, 0f))
                     {
