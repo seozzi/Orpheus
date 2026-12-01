@@ -17,8 +17,8 @@ Shader "OrpheusVR/Flood Water"
   _Foam("Foam", Range(0, 1)) = 0
   _WaveAmp("Wave amplitude (m)", Float) = 0.025
   _NormalStrength("Normal strength", Float) = 0.45
-  _Reflect("Reflection", Range(0, 2)) = 0.55
-  _Glow("Glow", Range(0, 2)) = 0.16
+  _Reflect("Reflection", Range(0, 2)) = 0.18
+  _Glow("Glow", Range(0, 2)) = 0.12
   _Alpha("Alpha", Range(0, 1)) = 1
   _EdgeFade("Edge fade (m)", Float) = 2.5
   _Bounds("Bounds xz min/max", Vector) = (18, 53, 38, 84)
@@ -135,7 +135,7 @@ Shader "OrpheusVR/Flood Water"
     spec += ml.color * pow(saturate(dot(N, normalize(ml.direction + Vd))), 220) * 2;
 
     // 거품: 난류 + 폭포 낙하점 주변
-    half foamAmt = saturate(_Foam * 0.4 + i.mask.x * (0.7 + 0.5 * _Turbulence));
+    half foamAmt = saturate(_Foam * 0.22 + i.mask.x * (0.7 + 0.5 * _Turbulence));
     half fn = n1.b * n2.b * 1.7 + n1.b * 0.25;
     half foam = smoothstep(0.95 - foamAmt * 0.65, 1.05 - foamAmt * 0.45, fn) * saturate(foamAmt * 1.5);
 
