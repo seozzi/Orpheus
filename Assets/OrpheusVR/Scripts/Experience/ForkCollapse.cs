@@ -38,6 +38,18 @@ namespace OrpheusVR
         [Tooltip("돌아온 뒤 켜는 오른쪽 길 안내 (비우면 flow.alternateGuide)")]
         public GameObject alternateGuide;
 
+        [Header("바닥 안내 빛 (처음엔 왼쪽 길로, 낙석 뒤 오른쪽 길로)")]
+        [Tooltip("본선 푸른 물길과 같은 재질")]
+        public Material streamMaterial;
+        [Tooltip("본선 물길이 갈림길에서 끝나는 지점. 왼쪽 물길이 여기서 이어짐 (비우면 fork)")]
+        public Transform streamStart;
+        [Tooltip("왼쪽 물길 길이 (m). 낙석 지점을 지나 어둠 속으로 흐려짐")]
+        public float streamLength = 11f;
+        [Tooltip("끝에서 흐려지는 길이 (m)")]
+        public float streamFadeLength = 3.5f;
+        [Tooltip("낙석 후 왼쪽 물길이 꺼지는 시간 (초)")]
+        public float streamFadeOut = 1.2f;
+
         [Header("왼쪽 길 끝 가리기 (길이 계속 이어져 보이게)")]
         [Tooltip("막다른 끝 앞에 겹쳐 세우는 부드러운 검은 막 재질 (가장자리가 투명한 원형 그라데이션). 비우면 생략")]
         public Material endVoidMaterial;
@@ -68,7 +80,7 @@ namespace OrpheusVR
         public string eurydiceLine = "오르페우스, 길이 무너지고 있어! 뒤로 돌아와!";
         public string hintLine = "(뒤돌아보지 말고, 그대로 팔을 흔들면 뒷걸음질로 걸어요)";
         public string lostHintLine = "(길이 막혔다. 뒤돌아보지 말고 팔을 흔들어 뒷걸음질로 갈림길까지 돌아가자)";
-        public string returnedLine = "(갈림길로 돌아왔다. 다른 길에 불이 들어온다)";
+        public string returnedLine = "(갈림길로 돌아왔다. 빛을 따라 다른 길로 가자)";
 
         [Header("상태 (읽기 전용)")]
         public bool collapsed;
@@ -79,6 +91,7 @@ namespace OrpheusVR
         AudioSource source;
         Vector3 floorAtCollapse;
         Vector3 forkDir; // 낙석 지점 → 갈림길 (수평, 정규화). 뒷걸음질 방향
+        MeshRenderer leftStream;
 
         void Start()
         {
@@ -87,6 +100,8 @@ namespace OrpheusVR
             if (flow) flow.guideShown = true; // 기존 '막다른 끝에서 안내' 대신 이 부품이 처리
             if (hideAtStart != null) foreach (var go in hideAtStart) if (go) go.SetActive(false);
             if (lure) lure.SetActive(true);
+            if (alternateGuide) alternateGuide.SetActive(false); // 오른쪽 길 안내는 낙석 뒤에
+            BuildLeftStream();
             BuildEndVoid();
 
             if (collapsePoint)
@@ -217,6 +232,133 @@ namespace OrpheusVR
             yield return new WaitForSeconds(0.9f);
             Dust(floorAtCollapse + Vector3.up * 0.8f, 60, 1.2f, 2.6f, new Color(.5f, .47f, .42f, .55f), false);
             if (lure) lure.SetActive(false);
+            // 길이 막힌 뒤에야 바닥 빛이 오른쪽 길로 바뀜
+            yield return FadeLeftStream();
+            if (alternateGuide) alternateGuide.SetActive(true);
+        }
+
+        /// <summary>
+        /// 본선 푸른 물길이 갈림길에서 끊기지 않도록 왼쪽 길로 이어지는 물길을 만듦 (본선과 같은 두 겹 리본, 같은 재질).
+        /// 낙석 지점을 지나 어둠 속으로 흐려짐.
+        /// </summary>
+        void BuildLeftStream()
+        {
+            if (!streamMaterial) FindMainStreamEnd(); // 씬에 연결 안 돼 있으면 본선 물길에서 한 번 찾음 (Start에서만)
+                        if (!streamMaterial || !collapsePoint || !route || route.deadEndBranch == null || route.deadEndBranch.Length < 2) return;
+            var path = new System.Collections.Generic.List<Vector3>();
+            path.Add(streamStart ? streamStart.position : streamStartAuto.HasValue ? streamStartAuto.Value : fork ? fork.position : route.deadEndBranch[0].position);
+            path.Add(collapsePoint.position);
+            Vector3 cpFlat = collapsePoint.position; cpFlat.y = 0f;
+            Vector3 cpDir = collapsePoint.position - path[0]; cpDir.y = 0f;
+            foreach (var t in route.deadEndBranch)
+            {
+                if (!t) continue;
+                Vector3 rel = t.position - collapsePoint.position; rel.y = 0f;
+                if (Vector3.Dot(rel, cpDir) > 0.5f) path.Add(t.position); // 낙석 지점보다 안쪽 점만
+            }
+
+            // 0.2m 간격으로 바닥 위 점 찍기 (본선과 같은 굽이)
+            var core = new System.Collections.Generic.List<Vector3>();
+            float s = 0f;
+            for (int i = 0; i < path.Count - 1 && s < streamLength; i++)
+            {
+                Vector3 a = path[i], b = path[i + 1];
+                Vector3 dir = b - a; dir.y = 0f;
+                float len = dir.magnitude;
+                if (len < 0.05f) continue;
+                dir /= len;
+                Vector3 side = Vector3.Cross(Vector3.up, dir);
+                for (float d = core.Count == 0 ? 0f : 0.2f; d <= len + 0.01f && s + d <= streamLength; d += 0.2f)
+                {
+                    float u = s + d;
+                    float wiggle = (Mathf.Sin(u * 0.85f) * 0.38f + Mathf.Sin(u * 2.1f + 1.3f) * 0.12f) * Mathf.Clamp01(u / 1.5f); // 이음매는 곧게
+                    core.Add(FloorBelow(Vector3.Lerp(a, b, d / len) + side * wiggle + Vector3.up * 1f) + Vector3.up * 0.025f);
+                }
+                s += len;
+            }
+            if (core.Count < 3) return;
+
+            var v = new System.Collections.Generic.List<Vector3>();
+            var uv = new System.Collections.Generic.List<Vector2>();
+            var col = new System.Collections.Generic.List<Color>();
+            var tri = new System.Collections.Generic.List<int>();
+            int n = core.Count;
+            float fadePts = Mathf.Max(1f, streamFadeLength / 0.2f);
+            foreach (var layer in new[] { (w: 0.11f, c: new Color(0.45f, 0.75f, 1f, 0.75f)), (w: 0.55f, c: new Color(0.3f, 0.55f, 1f, 0.22f)) })
+            {
+                int start = v.Count;
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3 fwd = core[Mathf.Min(i + 1, n - 1)] - core[Mathf.Max(i - 1, 0)]; fwd.y = 0f; fwd.Normalize();
+                    Vector3 side = Vector3.Cross(Vector3.up, fwd);
+                    float pulse = 0.75f + 0.25f * Mathf.Sin(i * 0.9f) * Mathf.Sin(i * 0.23f);
+                    float tail = Mathf.Clamp01((n - 1 - i) / fadePts); // 끝으로 갈수록 어둠 속으로
+                    Color c = layer.c; c.a *= pulse * tail * tail;
+                    v.Add(core[i] - side * layer.w); v.Add(core[i] + side * layer.w);
+                    uv.Add(new Vector2(0, i * 0.2f)); uv.Add(new Vector2(1, i * 0.2f));
+                    col.Add(c); col.Add(c);
+                    if (i > 0) { int k = start + i * 2; tri.AddRange(new[] { k - 2, k, k - 1, k - 1, k, k + 1 }); }
+                }
+            }
+            var mesh = new Mesh { name = "Left stream (runtime)" };
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetColors(col); mesh.SetTriangles(tri, 0); mesh.RecalculateBounds();
+            var go = new GameObject("Left path stream (guide)");
+            go.transform.SetParent(transform, false);
+            go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            go.transform.localScale = Vector3.one;
+            if (go.transform.lossyScale != Vector3.one) go.transform.SetParent(null, true);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            leftStream = go.AddComponent<MeshRenderer>();
+            leftStream.sharedMaterial = streamMaterial;
+            leftStream.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            leftStream.receiveShadows = false;
+        }
+
+        Vector3? streamStartAuto;
+
+        /// <summary>본선 '푸른 물길' 중 갈림길에 가장 가까이 끝나는 구간을 찾아 재질과 끝점을 가져옴</summary>
+        void FindMainStreamEnd()
+        {
+            var holder = GameObject.Find("ORPHEUS - Key Visual/Blue stream");
+            if (!holder) return;
+            Vector3 f = fork ? fork.position : route && route.deadEndBranch != null && route.deadEndBranch.Length > 0 ? route.deadEndBranch[0].position : transform.position;
+            float best = float.MaxValue;
+            foreach (var r in holder.GetComponentsInChildren<MeshRenderer>())
+            {
+                Vector3? e = StreamEnd(r);
+                if (!e.HasValue) continue;
+                float d = Vector3.Distance(e.Value, f);
+                if (d < best) { best = d; streamMaterial = r.sharedMaterial; streamStartAuto = e; }
+            }
+        }
+
+        /// <summary>물길 리본 메시의 끝 중심점 (첫 겹의 마지막 정점 두 개의 가운데, 월드 좌표)</summary>
+        public static Vector3? StreamEnd(MeshRenderer r)
+        {
+            var mf = r ? r.GetComponent<MeshFilter>() : null;
+            if (!mf || !mf.sharedMesh || !mf.sharedMesh.isReadable) return null;
+            var v = mf.sharedMesh.vertices;
+            int n = v.Length / 4; // 두 겹 × (좌우 2개)
+            if (n < 2) return null;
+            return r.transform.TransformPoint((v[2 * n - 2] + v[2 * n - 1]) * 0.5f);
+        }
+
+        /// <summary>왼쪽 물길을 깜빡이며 끔 (재질은 공유하므로 정점 색 알파를 낮춤)</summary>
+        IEnumerator FadeLeftStream()
+        {
+            if (!leftStream) yield break;
+            Mesh m = leftStream.GetComponent<MeshFilter>().sharedMesh;
+            var baseCol = new System.Collections.Generic.List<Color>();
+            m.GetColors(baseCol);
+            var cur = new Color[baseCol.Count];
+            for (float t = 0f; t < streamFadeOut; t += Time.deltaTime)
+            {
+                float k = (1f - t / streamFadeOut) * (Random.value > 0.25f ? 1f : 0.3f);
+                for (int i = 0; i < cur.Length; i++) { Color c = baseCol[i]; c.a *= k; cur[i] = c; }
+                m.colors = cur;
+                yield return null;
+            }
+            leftStream.gameObject.SetActive(false);
         }
 
         void Return()

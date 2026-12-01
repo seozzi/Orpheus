@@ -105,7 +105,22 @@ namespace OrpheusVR.Editor
             fc.rockMeshes = RockMeshes.Select(AssetDatabase.LoadAssetAtPath<Mesh>).Where(m => m).ToArray();
             fc.rockMaterial = AssetDatabase.LoadAssetAtPath<Material>(RockMaterial);
             fc.dustMaterial = AssetDatabase.LoadAssetAtPath<Material>(DustMaterial);
-            fc.endVoidMaterial = AssetDatabase.LoadAssetAtPath<Material>(EndVoidMaterial); // 왼쪽 길 끝을 어둠으로 가림
+            // 바닥 안내 빛: 본선 물길(갈림길 직전 구간)이 끝나는 점에서 왼쪽 길로 이어짐
+            var streamEnd = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .Where(r => r.transform.parent && r.transform.parent.name == "Blue stream" && r.gameObject.activeInHierarchy)
+                .Select(r => (r, end: ForkCollapse.StreamEnd(r)))
+                .Where(x => x.end.HasValue)
+                .OrderBy(x => Vector3.Distance(x.end.Value, fork))
+                .FirstOrDefault();
+            if (streamEnd.r)
+            {
+                fc.streamMaterial = streamEnd.r.sharedMaterial;
+                var ss = new GameObject("Left stream start").transform;
+                ss.SetParent(root, false);
+                ss.position = streamEnd.end.Value;
+                fc.streamStart = ss;
+            }
+                        fc.endVoidMaterial = AssetDatabase.LoadAssetAtPath<Material>(EndVoidMaterial); // 왼쪽 길 끝을 어둠으로 가림
 
             return "갈림길 낙석 연결: 낙석 지점 " + point.position + ", 숨길 입구 기둥 " + formations.Length + "개, 바위 메시 " + fc.rockMeshes.Length + "개";
         }
