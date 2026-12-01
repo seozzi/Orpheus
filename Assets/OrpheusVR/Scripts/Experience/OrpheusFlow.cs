@@ -367,9 +367,10 @@ namespace OrpheusVR
         {
             subtitle.Clear();
             subtitle.Say(HADES, "에우리디케가 움직일 수 없는 상황에 처했다.");
-            subtitle.Say(HADES, "선택하라. 홀로 나갈 것인지, 앞을 보고 기약 없이 그녀가 일어나기만을 기다릴 것인지, 뒤를 돌아보고 영원히 그녀와 지하 세계에 머물 것인지.");
+            subtitle.Say(HADES, "선택하라. 기약 없이 그녀가 일어나기를 기다리겠다면, 저 모래시계에 손을 얹어라.");
+            subtitle.Say(HADES, "홀로 나아가겠다면, 빛나는 길로 걸어가라. 뒤를 돌아본다면, 영원히 그녀와 이 지하 세계에 머물게 될 것이다.");
             yield return WaitSubtitles(0);
-            subtitle.Say(NARR, "(빛나는 길로 나아가거나, 빛나는 모래시계에 손을 대세요)", 6f);
+            subtitle.Say(NARR, "(에우리디케를 기다리려면 모래시계에 손을 대고, 홀로 나가려면 빛나는 길로 가세요)", 7f);
             choiceAsked = true;
         }
 
