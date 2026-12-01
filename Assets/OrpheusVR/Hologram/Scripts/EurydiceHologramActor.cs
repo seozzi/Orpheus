@@ -14,7 +14,7 @@ namespace OrpheusVR.Hologram
         public HologramVideoSource video;
         public Pose CurrentPose {get;private set;}
         public float Dissolve {get;private set;}=1;
-        public float Opacity {get;private set;}=.7f;
+        public float Opacity {get;private set;}=1f;
         public bool IsVisible {get{return Dissolve<.99f;}}
         MaterialPropertyBlock block;
         Coroutine fade;

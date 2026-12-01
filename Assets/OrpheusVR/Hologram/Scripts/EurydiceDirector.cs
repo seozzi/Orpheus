@@ -93,7 +93,7 @@ namespace OrpheusVR.Hologram
         }
         public void ResetAndReplay()
         {
-            StopAllCoroutines();eurydiceVoice.Stop();hadesVoice.Stop();actor.CancelFade();actor.SetDissolve(1);actor.SetOpacity(.7f);actor.SetPose(EurydiceHologramActor.Pose.Standing);
+            StopAllCoroutines();eurydiceVoice.Stop();hadesVoice.Stop();actor.CancelFade();actor.SetDissolve(1);actor.SetOpacity(1f);actor.SetPose(EurydiceHologramActor.Pose.Standing);
             experience.ResetScenarioPreview();experience.scenarioHold=true;phase=Phase.Intro;
             journey=fallenOnce=choiceOnce=lyreOnce=humOnce=recovered=departing=exited=handReady=false;GazeHold=0;ending="";trail.Clear();subtitle="";speaker="";
             StartCoroutine(Intro());

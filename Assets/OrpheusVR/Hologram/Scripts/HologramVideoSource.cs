@@ -76,6 +76,8 @@ namespace OrpheusVR.Hologram
                 vp.Prepare();
                 players[i] = vp;
             }
+            // 키 셰이더 임계값은 감마 기준: sRGB RT(Linear 색공간)면 셰이더가 감마로 바꿔 키잉
+            if (keyMaterial) keyMaterial.SetFloat("_LinearIO", Output.sRGB ? 1f : 0f);
             lastPos = transform.position;
             if (!viewer && Camera.main) viewer = Camera.main.transform;
         }
