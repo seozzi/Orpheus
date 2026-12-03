@@ -40,7 +40,7 @@ namespace OrpheusVR.Editor
         static readonly Color ExitWarm = new Color(1f, 0.8f, 0.52f);
 
         static Transform root;
-        static Material wetRock, glowAdd, mistAlpha, streamAdd;
+        static Material wetRock, floorRock, glowAdd, mistAlpha, streamAdd;
         static Texture2D dotTex, mistTex, streamTex;
 
         [MenuItem("Tools/Orpheus VR/Apply Key Visual (Lighting, Particles, HD Cave)")]
@@ -68,11 +68,12 @@ namespace OrpheusVR.Editor
                 Textures();
                 MaterialsSetup();
                 report.Add(HidePathTrack(scene));
+                List<Vector3> route = RoutePoints(scene);
+                BuildChannel(route);
                 report.Add(HdShell(scene));
                 report.Add(HdRocks(scene));
                 report.Add(Lighting(scene));
                 Transform altGuide = AllTransforms(scene).FirstOrDefault(t => t.name == "S2-2 - Alternative route reveal");
-                List<Vector3> route = RoutePoints(scene);
                 report.Add(Stream(route, altGuide));
                 report.Add(Particles(route, altGuide));
 
@@ -82,6 +83,49 @@ namespace OrpheusVR.Editor
                 Debug.Log("[OrpheusVR] 키비주얼 적용 완료\n- " + string.Join("\n- ", report));
             }
             finally { EditorUtility.ClearProgressBar(); }
+        }
+
+        /// <summary>
+        /// 바닥만 다시: 고폴리 동굴 셸(보이는 메시)과 바닥 재질만 새로 만듦.
+        /// 조명·파티클·물길·바위는 그대로. 충돌용 저폴리 셸은 건드리지 않아 걷는 높이는 평평하게 유지.
+        /// </summary>
+        [MenuItem("Tools/Orpheus VR/Rebuild Cave Floor (Uneven, Visual Only)")]
+        public static void RebuildFloor()
+        {
+            Scene scene = SceneManager.GetActiveScene();
+            if (scene.path != ScenePath)
+            {
+                if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+                scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            }
+            GameObject rootGo = scene.GetRootGameObjects().FirstOrDefault(g => g.name == RootName);
+            if (!rootGo) { Debug.LogError("[OrpheusVR] '" + RootName + "'이 없음. 먼저 Apply Key Visual을 실행할 것"); return; }
+            try
+            {
+                EditorUtility.DisplayProgressBar("Orpheus Key Visual", "바닥 재질", 0f);
+                Directory.CreateDirectory(MeshDir); Directory.CreateDirectory(MatDir); Directory.CreateDirectory(TexDir);
+                OrpheusCaveBuilder.SetupSegments();
+                InitNoise();
+                root = rootGo.transform;
+                wetRock = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/KV Wet basalt.mat");
+                if (!wetRock) { Debug.LogError("[OrpheusVR] KV Wet basalt 재질이 없음. 먼저 Apply Key Visual을 실행할 것"); return; }
+                FloorTextures();
+                FloorMaterial();
+
+                Transform old = root.Find("HD cave shell (visual only)");
+                int index = old ? old.GetSiblingIndex() : 0;
+                if (old) Object.DestroyImmediate(old.gameObject);
+                BuildChannel(RoutePoints(scene));
+                string report = HdShell(scene);
+                Transform shell = root.Find("HD cave shell (visual only)");
+                if (shell) shell.SetSiblingIndex(index);
+
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+                AssetDatabase.SaveAssets();
+                Debug.Log("[OrpheusVR] 울퉁불퉁한 바닥 적용 완료 (보이는 바닥 " + (FloorLow * 100f).ToString("0") + "~+" + (FloorHigh * 100f).ToString("0") + "cm, 충돌 바닥은 평평)\n- " + report);
+            }
+            finally { EditorUtility.ClearProgressBar(); channel = null; }
         }
 
         static IEnumerable<Transform> AllTransforms(Scene scene) =>
@@ -106,9 +150,61 @@ namespace OrpheusVR.Editor
             float d = (Ridge(p * 0.45f) - 0.55f) * 0.65f
                       + Noise(p * 1.1f) * 0.16f
                       + Noise(new Vector3(p.x * 0.3f, p.y * 1.25f, p.z * 0.3f)) * 0.1f;
-            // 바닥: 젖은 돌판 같은 요철. 충돌 바닥보다 살짝 아래로만 (발이 묻히지 않게)
-            float floorBump = Ridge(p * 0.9f) * 0.06f - 0.06f;
+            // 바닥: 완만한 기복 + 깨진 돌판 능선. 보이는 메시만 (충돌은 평평한 저폴리 셸 그대로)
+            float floorBump = wall < 1f ? FloorRelief(p.x, p.z) : 0f;
             return Mathf.Lerp(floorBump, d, wall);
+        }
+
+        // ─────────────────────────────── 바닥 기복 ───────────────────────────────
+        // 충돌 바닥(높이 0) 기준 보이는 바닥의 높이 (m). 약 -12cm ~ +7cm.
+        // 발은 평평한 충돌면을 밟으므로 시점은 흔들리지 않고, 눈에 보이는 바닥만 울퉁불퉁.
+        const float FloorLow = -0.12f, FloorHigh = 0.07f;
+        const float ChannelDepth = -0.02f; // 푸른 물길(충돌면 +2.5cm 리본) 아래는 매끈한 물골
+        static Dictionary<Vector2Int, List<Vector2>> channel;
+
+        static float FloorRelief(float x, float z)
+        {
+            // 큰 기복(파장 약 3m) + 깨진 돌판 능선(약 1.2m). 격자 0.36m보다 잔 결은 바닥 노멀맵 담당
+            float big = Noise(new Vector3(x * 0.32f, 3.7f, z * 0.32f)) * 0.12f;
+            float slab = (Ridge(new Vector3(x * 0.8f, 1.13f, z * 0.8f)) - 0.45f) * 0.1f;
+            float h = Mathf.Clamp(big + slab - 0.01f, FloorLow, FloorHigh);
+            float dist = ChannelDistance(x, z);
+            return Mathf.Lerp(ChannelDepth, h, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 1.25f, dist)));
+        }
+
+        /// <summary>물길 리본과 같은 경로(경유점 + 흔들림)를 0.2m 간격으로 샘플해 2m 격자에 담음</summary>
+        static void BuildChannel(List<Vector3> route)
+        {
+            channel = new Dictionary<Vector2Int, List<Vector2>>();
+            float s = 0f;
+            for (int i = 0; i < route.Count - 1; i++)
+            {
+                Vector3 a = route[i], b = route[i + 1];
+                float len = Vector3.Distance(Flat(a), Flat(b));
+                Vector3 dir = (Flat(b) - Flat(a)).normalized, side = Vector3.Cross(Vector3.up, dir);
+                for (float d = 0f; d <= len + 0.01f; d += 0.2f)
+                {
+                    float u = s + d;
+                    Vector3 p = Vector3.Lerp(a, b, d / len) + side * (Mathf.Sin(u * 0.85f) * 0.38f + Mathf.Sin(u * 2.1f + 1.3f) * 0.12f);
+                    var key = new Vector2Int(Mathf.FloorToInt(p.x / 2f), Mathf.FloorToInt(p.z / 2f));
+                    if (!channel.TryGetValue(key, out var list)) channel[key] = list = new List<Vector2>();
+                    list.Add(new Vector2(p.x, p.z));
+                }
+                s += len;
+            }
+        }
+
+        static float ChannelDistance(float x, float z)
+        {
+            if (channel == null) return 99f;
+            int cx = Mathf.FloorToInt(x / 2f), cz = Mathf.FloorToInt(z / 2f);
+            float best = 4f;
+            var q = new Vector2(x, z);
+            for (int i = -1; i <= 1; i++)
+                for (int k = -1; k <= 1; k++)
+                    if (channel.TryGetValue(new Vector2Int(cx + i, cz + k), out var list))
+                        foreach (var c in list) { float sq = (c - q).sqrMagnitude; if (sq < best) best = sq; }
+            return Mathf.Sqrt(best);
         }
 
         static float VisualField(Vector3 p) => OrpheusCaveBuilder.Field(p) + Detail(p);
@@ -160,7 +256,7 @@ namespace OrpheusVR.Editor
                     go.transform.SetParent(parent, false);
                     go.AddComponent<MeshFilter>().sharedMesh = m;
                     var mr = go.AddComponent<MeshRenderer>();
-                    mr.sharedMaterial = wetRock;
+                    mr.sharedMaterials = new[] { wetRock, floorRock };
                     mr.shadowCastingMode = ShadowCastingMode.Off;
                     mr.receiveShadows = true;
                     GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic);
@@ -229,8 +325,19 @@ namespace OrpheusVR.Editor
                         }
                     }
             if (tris.Count == 0) return null;
+            // 서브메시 0 = 벽·천장(젖은 현무암), 1 = 바닥(바닥 돌 재질)
+            var wallTris = new List<int>(tris.Count); var floorTris = new List<int>();
+            for (int t = 0; t < tris.Count; t += 3)
+            {
+                Vector3 a = verts[tris[t]], b = verts[tris[t + 1]], c = verts[tris[t + 2]];
+                Vector3 mid = (a + b + c) / 3f, fn = Vector3.Cross(b - a, c - a).normalized;
+                bool isFloor = fn.y > 0.5f && mid.y < OrpheusCaveBuilder.Ground(mid.z) + 0.28f;
+                var dst = isFloor ? floorTris : wallTris;
+                dst.Add(tris[t]); dst.Add(tris[t + 1]); dst.Add(tris[t + 2]);
+            }
             var m = new Mesh { name = "KV_CaveHD_" + gx + "_" + gz, indexFormat = IndexFormat.UInt32 };
-            m.SetVertices(verts); m.SetNormals(norms); m.SetUVs(0, uvs); m.SetTriangles(tris, 0);
+            m.SetVertices(verts); m.SetNormals(norms); m.SetUVs(0, uvs);
+            m.subMeshCount = 2; m.SetTriangles(wallTris, 0); m.SetTriangles(floorTris, 1);
             m.RecalculateBounds(); m.RecalculateTangents();
             return m;
         }
@@ -634,6 +741,26 @@ namespace OrpheusVR.Editor
             glowAdd = Particle(MatDir + "/KV Glow additive.mat", dotTex, true);
             streamAdd = Particle(MatDir + "/KV Stream additive.mat", streamTex, true);
             mistAlpha = Particle(MatDir + "/KV Mist.mat", mistTex, false);
+            FloorMaterial();
+        }
+
+        /// <summary>바닥 돌: 벽과 같은 청회색 현무암 톤, 깨진 돌·자갈 결(생성 텍스처), 벽보다 덜 번들거림(축축한 정도)</summary>
+        static void FloorMaterial()
+        {
+            floorRock = LoadOrCreate(MatDir + "/KV Cave floor.mat", "Universal Render Pipeline/Lit");
+            var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>(TexDir + "/KV_FloorAlbedo.png");
+            var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(TexDir + "/KV_FloorNormal.png");
+            if (albedo) floorRock.SetTexture("_BaseMap", albedo);
+            // 셸 UV는 0.22/m → 1.7배 반복이면 텍스처 한 장 ≈ 2.7m, 돌 하나 ≈ 0.5m
+            floorRock.SetTextureScale("_BaseMap", new Vector2(1.7f, 1.7f));
+            floorRock.SetColor("_BaseColor", new Color(0.30f, 0.32f, 0.34f));
+            floorRock.SetFloat("_Smoothness", 0.5f);
+            floorRock.SetFloat("_Metallic", 0f);
+            if (normal) { floorRock.SetTexture("_BumpMap", normal); floorRock.SetFloat("_BumpScale", 0.85f); floorRock.EnableKeyword("_NORMALMAP"); }
+            floorRock.SetFloat("_EnvironmentReflections", 0f); floorRock.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            floorRock.SetFloat("_SpecularHighlights", 1f); floorRock.DisableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            floorRock.enableInstancing = true;
+            EditorUtility.SetDirty(floorRock);
         }
 
         static Material LoadOrCreate(string path, string shader)
@@ -699,9 +826,10 @@ namespace OrpheusVR.Editor
             }, false);
             streamTex = MakeTex("KV_Stream", 64, (u, v) => { float d = Mathf.Abs(u - 0.5f) * 2f; return new Color(1, 1, 1, Mathf.Exp(-d * d * 7f) * Mathf.Clamp01((1f - d) * 6f)); }, false);
             RockNormal();
+            FloorTextures();
         }
 
-        static Texture2D MakeTex(string name, int size, System.Func<float, float, Color> f, bool normal)
+        static Texture2D MakeTex(string name, int size, System.Func<float, float, Color> f, bool normal, bool repeat = false)
         {
             string path = TexDir + "/" + name + ".png";
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
@@ -712,7 +840,7 @@ namespace OrpheusVR.Editor
             var imp = (TextureImporter)AssetImporter.GetAtPath(path);
             imp.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
             imp.alphaIsTransparency = !normal;
-            imp.wrapMode = normal ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            imp.wrapMode = normal || repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
             imp.mipmapEnabled = true;
             imp.SaveAndReimport();
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
@@ -735,6 +863,70 @@ namespace OrpheusVR.Editor
                     h[x, y] = acc;
                 }
             MakeTex("KV_RockNormal", size, (u, v) =>
+            {
+                int x = Mathf.Clamp((int)(u * size), 0, size - 1), y = Mathf.Clamp((int)(v * size), 0, size - 1);
+                float dx = h[(x + 1) % size, y] - h[(x - 1 + size) % size, y];
+                float dy = h[x, (y + 1) % size] - h[x, (y - 1 + size) % size];
+                Vector3 n = new Vector3(-dx * 6f, -dy * 6f, 1f).normalized;
+                return new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1f);
+            }, true);
+        }
+
+        /// <summary>
+        /// 바닥 돌 텍스처(이음매 없음): 크기가 다른 깨진 돌(보로노이) 사이에 흙·자갈이 낀 틈,
+        /// 일부 구역은 돌이 흙에 묻혀 평평. 색은 벽 알베도처럼 구름 얼룩 + 틈은 어둡게.
+        /// </summary>
+        static void FloorTextures()
+        {
+            const int size = 512, cells = 5;
+            var rnd = new System.Random(913);
+            var pts = new Vector2[cells, cells]; var tone = new float[cells, cells];
+            for (int i = 0; i < cells; i++)
+                for (int j = 0; j < cells; j++)
+                {
+                    pts[i, j] = new Vector2(i + 0.15f + 0.7f * (float)rnd.NextDouble(), j + 0.15f + 0.7f * (float)rnd.NextDouble());
+                    tone[i, j] = (float)rnd.NextDouble();
+                }
+            var h = new float[size, size]; var col = new float[size, size]; var crack = new float[size, size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (float)x / size, v = (float)y / size;
+                    // 돌 경계를 흔들어 각진 깨진 돌처럼
+                    float wu = u * cells + TileNoise(u * 6, v * 6, 6, 3) * 0.45f + TileNoise(u * 20, v * 20, 20, 5) * 0.08f;
+                    float wv = v * cells + TileNoise(u * 6, v * 6, 6, 9) * 0.45f + TileNoise(u * 20, v * 20, 20, 11) * 0.08f;
+                    int ci = Mathf.FloorToInt(wu), cj = Mathf.FloorToInt(wv);
+                    float f1 = 9f, f2 = 9f; float t1 = 0f;
+                    for (int di = -1; di <= 1; di++)
+                        for (int dj = -1; dj <= 1; dj++)
+                        {
+                            int ii = ci + di, jj = cj + dj;
+                            int mi = ((ii % cells) + cells) % cells, mj = ((jj % cells) + cells) % cells;
+                            Vector2 c = pts[mi, mj] + new Vector2(ii - mi, jj - mj);
+                            float d = Vector2.Distance(new Vector2(wu, wv), c);
+                            if (d < f1) { f2 = f1; f1 = d; t1 = tone[mi, mj]; } else if (d < f2) f2 = d;
+                        }
+                    float edge = f2 - f1;
+                    // 틈은 가늘게, 일부만 드러나게 (모든 경계가 보이면 포장도로처럼 보임)
+                    float crackShow = Mathf.Clamp01(0.45f + TileNoise(u * 7, v * 7, 7, 31) * 1.6f);
+                    float stone = 1f - (1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(edge / 0.07f))) * crackShow; // 0 = 틈, 1 = 돌 윗면
+                    float buried = Mathf.Clamp01(0.55f + TileNoise(u * 3, v * 3, 3, 17) * 1.4f); // 1 = 흙·자갈에 묻힘
+                    float grit = 0f, amp = 0.5f; int fq = 16;
+                    for (int o = 0; o < 4; o++) { grit += (1f - Mathf.Abs(TileNoise(u * fq, v * fq, fq, 40 + o * 7))) * amp; amp *= 0.5f; fq *= 2; }
+                    float stoneH = stone * (0.6f + 0.4f * t1) * (1f - f1 * 0.2f);
+                    float rough = (1f - Mathf.Abs(TileNoise(u * 10, v * 10, 10, 51))) * 0.3f + (1f - Mathf.Abs(TileNoise(u * 24, v * 24, 24, 57))) * 0.18f; // 패인 바위 결
+                    h[x, y] = Mathf.Lerp(stoneH, 0.35f, buried * 0.75f) + grit * 0.22f + rough;
+                    crack[x, y] = (1f - stone) * (1f - buried * 0.7f);
+                    float cloud = 0.5f + TileNoise(u * 4, v * 4, 4, 23) * 0.35f + TileNoise(u * 12, v * 12, 12, 29) * 0.15f;
+                    col[x, y] = Mathf.Clamp01(cloud + (t1 - 0.5f) * 0.14f * (1f - buried) + grit * 0.14f - crack[x, y] * 0.35f);
+                }
+            MakeTex("KV_FloorAlbedo", size, (u, v) =>
+            {
+                int x = Mathf.Clamp((int)(u * size), 0, size - 1), y = Mathf.Clamp((int)(v * size), 0, size - 1);
+                float c = 0.25f + col[x, y] * 0.75f;
+                return new Color(c * 0.93f, c * 0.97f, c, 1f); // 벽처럼 살짝 푸른 회색
+            }, false, true);
+            MakeTex("KV_FloorNormal", size, (u, v) =>
             {
                 int x = Mathf.Clamp((int)(u * size), 0, size - 1), y = Mathf.Clamp((int)(v * size), 0, size - 1);
                 float dx = h[(x + 1) % size, y] - h[(x - 1 + size) % size, y];

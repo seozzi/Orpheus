@@ -17,7 +17,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1198675984658006388
 Transform:
   m_ObjectHideFlags: 0
@@ -4902,7 +4902,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: dc63b7a95a766429f88924f44f18157c, type: 2}
+  - {fileID: 2100000, guid: f83c8ba227cd842cda406bb39bb798d0, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -4986,10 +4986,10 @@ MonoBehaviour:
   facingSharpness: 3
   groundGlow: {fileID: 0}
   groundIntensity: 1
-  motes: {fileID: 6855714176964695592}
+  motes: {fileID: 0}
   motesRate: 8
-  shellMaterial: {fileID: 2100000, guid: 0b3cb884eb1084abe97fd673df500e43, type: 2}
-  shells: 3
+  shellMaterial: {fileID: 0}
+  shells: 0
   shellSpacing: 0.06
   shellStrength: 0.3
   speaking: 0
