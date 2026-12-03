@@ -117,6 +117,7 @@ namespace OrpheusVR
             source.maxDistance = 30f;
             source.rolloffMode = AudioRolloffMode.Linear;
             source.dopplerLevel = 0f;
+            if (!rockfallClip) rockfallClip = Resources.Load<AudioClip>("Audio/SFX/SFX_18_Debris"); // 낙석 녹음 (SFX-18)
             if (!rockfallClip) rockfallClip = SynthRockfall();
         }
 
