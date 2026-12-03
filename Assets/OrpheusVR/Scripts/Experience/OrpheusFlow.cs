@@ -310,7 +310,8 @@ namespace OrpheusVR
         {
             if (lost || stayed) return;
             // 선택 지점에서 뒤돌아보기 = 세 번째 선택지 '뒤돌아보고 함께 머물기'
-            if (stage == Stage.Choice && choiceAsked) { StartCoroutine(StaySequence()); return; }
+            // 모래시계를 고르고 기다리는 중에 돌아봐도 같은 선택 (하데스가 방금 그렇게 말했으므로)
+            if ((stage == Stage.Choice && choiceAsked) || stage == Stage.Waiting) { StartCoroutine(StaySequence()); return; }
 
             lost = true;
             player.Haptic(0.9f, 0.6f);
@@ -414,6 +415,8 @@ namespace OrpheusVR
                 stage = Stage.ExitWalk;
                 return;
             }
+            // 하데스가 선택지를 설명하는 동안에는 뒤돌아봄 판정을 쉼 (설명 도중 돌아봐 억울하게 잃는 것 방지)
+            judge.armed = false;
             StartCoroutine(AskChoice());
         }
 
@@ -426,6 +429,11 @@ namespace OrpheusVR
             yield return WaitSubtitles(0);
             subtitle.Say(NARR, "(에우리디케를 기다리려면 모래시계에 손을 대고, 홀로 나가려면 빛나는 길로 가세요)", 7f);
             choiceAsked = true;
+            if (stage == Stage.Choice && !lost && !stayed)
+            {
+                judge.Recalibrate(1f);
+                judge.armed = true;
+            }
         }
 
         void ChooseLeave()
@@ -437,6 +445,18 @@ namespace OrpheusVR
             subtitle.Say(HADES, "너는 기약 없는 기다림보다 홀로 나아가기를 택했다.");
             subtitle.Say(HADES, "가끔은 소중한 것을 잃기 위한 용기도 필요한 법이라고 인간들에게 들은 것 같은데, 그 마음은 대체 어떤 마음일지.");
             subtitle.Say(HADES, "좋다, 너의 길을 가거라. 나가서는 뒤를 돌아봐도 된다.");
+            StartCoroutine(HoldDuringLeaveSpeech());
+        }
+
+        /// <summary>
+        /// 홀로 나아가기 대사(VO-14, 약 17초) 동안 잠깐 멈춰 세움.
+        /// 선택 지점에서 출구까지가 짧아, 그대로 걸으면 흰빛 전환이 대사를 중간에 끊음.
+        /// </summary>
+        IEnumerator HoldDuringLeaveSpeech()
+        {
+            player.locomotionEnabled = false;
+            yield return WaitSubtitles(0);
+            if (stage == Stage.ExitWalk) player.locomotionEnabled = true;
         }
 
         IEnumerator WaitSequence()
@@ -452,10 +472,12 @@ namespace OrpheusVR
             subtitle.Say(HADES, "좋다, 너의 사랑에 힘입어 회복할 에우리디케를 기다려보거라.");
             yield return WaitSubtitles(0);
             yield return new WaitForSeconds(waitSeconds);
+            if (stayed || lost) yield break; // 기다리다 뒤돌아봄 → 함께 머물기 결말로 넘어감
             if (eurydice) eurydice.Recover(); // 일어나 다시 뒤에서 따라옴
             subtitle.Say(EURY, "오르페우스, 나를 기다려줘서 고마워.");
             subtitle.Say(EURY, "이제 일어날 수 있을 것 같아. 우리 함께 이곳에서 나가자.");
             yield return WaitSubtitles(0);
+            if (stayed || lost) yield break;
             player.locomotionEnabled = true;
             stage = Stage.ExitWalk;
         }
