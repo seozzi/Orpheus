@@ -10,7 +10,8 @@ namespace OrpheusVR
     ///    그 머리 위 월드 공간에 고정 (화자 쪽 방향 그대로, 너무 멀면 같은 방향으로 당겨 와 읽기 쉬운 거리·크기).
     ///  - 정면: 정령, 괄호 지문·안내, 경고 문구, 그리고 화자가 시야 밖(예: 등 뒤의 에우리디케)일 때.
     ///    시야 아래쪽 앞에서 머리를 천천히 따라옴.
-    /// Say()로 줄을 쌓으면 순서대로 보여 줌. TTS가 없으므로 모든 대사(하데스·에우리디케·정령·안내)가 여기로 나옴.
+    /// Say()로 줄을 쌓으면 순서대로 보여 줌. 모든 대사(하데스·에우리디케·정령·안내)가 여기로 나오고,
+    /// 녹음된 대사가 있는 줄은 OrpheusAudioCues가 LineStarted에서 음성을 재생하고 voiceTiming으로 길이를 맞춤.
     /// 화자 이름은 색으로 구분하고, 지금 말하는 화자(CurrentSpeaker)는 홀로그램의 말하기 연출이 읽음.
     /// </summary>
     public class OrpheusSubtitle : MonoBehaviour
@@ -56,6 +57,13 @@ namespace OrpheusVR
 
         public bool Busy => queue.Count > 0 || Time.time < until;
 
+        /// <summary>자막 한 줄이 화면에 뜰 때 (화자, 문장). 대사 음성(OrpheusAudioCues)이 여기서 재생</summary>
+        public event System.Action<string, string> LineStarted;
+        /// <summary>Clear()로 대사가 끊길 때</summary>
+        public event System.Action Cleared;
+        /// <summary>(화자, 문장, 기본 시간) → 실제 시간. 녹음된 음성이 있으면 그 길이에 맞춤</summary>
+        public System.Func<string, string, float, float> voiceTiming;
+
         void Start()
         {
             mesh = OrpheusText.Create(transform, "Subtitle (world)", characterSize, TextAnchor.MiddleCenter);
@@ -67,6 +75,7 @@ namespace OrpheusVR
         public void Say(string speaker, string text, float seconds = 0f)
         {
             if (seconds <= 0f) seconds = Mathf.Clamp(1.2f + text.Length * 0.09f, 2.2f, 9f);
+            if (voiceTiming != null) seconds = voiceTiming(speaker, text, seconds);
             queue.Enqueue(new Line { speaker = speaker, text = text, seconds = seconds });
         }
 
@@ -80,7 +89,7 @@ namespace OrpheusVR
             if (speakerTop == null) anchors.Remove(speaker); else anchors[speaker] = speakerTop;
         }
 
-        public void Clear() { queue.Clear(); until = 0f; current = ""; CurrentSpeaker = ""; }
+        public void Clear() { queue.Clear(); until = 0f; current = ""; CurrentSpeaker = ""; Cleared?.Invoke(); }
 
         /// <summary>대사와 별개로 짧게 띄우는 상태 문구 (경고 등). 빈 문자열이면 지움</summary>
         public void SetStatus(string s) { status = s ?? ""; }
@@ -96,6 +105,7 @@ namespace OrpheusVR
                     CurrentSpeaker = l.speaker ?? "";
                     until = Time.time + l.seconds;
                     newLine = true;
+                    LineStarted?.Invoke(CurrentSpeaker, l.text);
                 }
                 else { current = ""; CurrentSpeaker = ""; }
             }

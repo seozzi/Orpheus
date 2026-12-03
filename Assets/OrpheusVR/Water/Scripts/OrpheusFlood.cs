@@ -110,7 +110,7 @@ namespace OrpheusVR
         AudioLowPassFilter rushFilter, listenerFilter;
         readonly List<AudioSource> oneShots = new List<AudioSource>();
         int oneShotIndex;
-        AudioClip rushClip, crackClip, splashClip;
+        AudioClip rushClip, spoutClip, crackClip, splashClip;
 
         float t0, startLevel, surgeLevel, maxLevel, drainFrom, drainStart, waterBase;
         float turbulence, foam, standEye = 1.6f, nextRumble, nextRock, nextStep, nextHand;
@@ -384,8 +384,8 @@ namespace OrpheusVR
                 j.ripples = MakeRipples(sp, c.power);
                 j.boil = MakeFoamBoil(sp, c.power);
                 BuildCore(j, jets.Count);
-                j.sound = MakeSource(root.gameObject, rushClip, true, 1f, 1.5f, 16f);
-                j.sound.pitch = 1.15f + jets.Count * 0.07f;
+                j.sound = MakeSource(root.gameObject, spoutClip ? spoutClip : rushClip, true, 1f, 1.5f, 16f);
+                j.sound.pitch = (spoutClip ? 1f : 1.15f) + jets.Count * 0.07f;
                 jets.Add(j);
             }
         }
@@ -925,11 +925,14 @@ namespace OrpheusVR
             return m;
         }
 
-        // ── 소리 (실행 시 합성) ───────────────────────────────
+        // ── 소리 (녹음이 Resources/Audio에 있으면 그것을, 없으면 실행 시 합성) ──────────
         void BuildAudio()
         {
-            rushClip = SynthRush();
-            crackClip = SynthCrack();
+            rushClip = Resources.Load<AudioClip>("Audio/SFX/Water/SFX_16_WaterRush_Loop"); // SFX-16 물 콸콸 배경
+            if (!rushClip) rushClip = SynthRush();
+            spoutClip = Resources.Load<AudioClip>("Audio/SFX/Water/SFX_17_WaterSpout_Loop"); // SFX-17 물 유입 위치음
+            crackClip = Resources.Load<AudioClip>("Audio/SFX/SFX_15_WallCrack"); // SFX-15 벽 균열
+            if (!crackClip) crackClip = SynthCrack();
             splashClip = SynthSplash();
             rushBed = MakeSource(gameObject, rushClip, true, 0f, 1f, 20f);
             rushBed.spatialBlend = 0f;

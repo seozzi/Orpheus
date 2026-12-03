@@ -51,6 +51,8 @@ namespace OrpheusVR
         public float floodAmbienceBoost = 1.35f;
         [Tooltip("리라 연주 직후 잠깐 앰비언스를 낮추는 정도 (정령이 조용해짐)")]
         [Range(0f, 1f)] public float lyreDuck = 0.25f;
+        [Tooltip("대사(VO)가 나오는 동안 배경 앰비언스를 줄이는 비율")]
+        [Range(0f, 1f)] public float voiceDuck = 0.35f;
 
         [Header("공간 음향 (Meta XR Audio)")]
         [Tooltip("3D 소리에 더하는 공간 음향 플러그인 게인 (dB, 0~20). Unity 볼륨 1보다 크게 키울 때")]
@@ -177,14 +179,17 @@ namespace OrpheusVR
                 var fs = go.AddComponent<OrpheusFootsteps>();
                 fs.target = flow.eurydice.actor.transform;
                 fs.companion = flow.eurydice;
-                fs.clips = footstepClips;
+                // 에우리디케 맨발 발소리(SFX-04)가 있으면 그것을, 없으면 내 발소리를 높여서
+                var bare = Resources.Load<AudioClip>("Audio/SFX/Footsteps/SFX_04_Eury_Step");
+                float pitch = bare ? 1f : eurydicePitch;
+                fs.clips = bare ? new[] { bare } : footstepClips;
                 fs.volume = eurydiceStepVolume;
                 fs.spatialBlend = 1f; // 그녀의 발소리: 뒤에서 들리는 공간 음향
                 fs.spatialGainDb = spatialGainDb;
                 fs.minDistance = 2f;
                 fs.maxDistance = 16f;
-                fs.pitchSlow = 0.98f * eurydicePitch;
-                fs.pitchFast = 1.08f * eurydicePitch;
+                fs.pitchSlow = 0.98f * pitch;
+                fs.pitchFast = 1.08f * pitch;
                 fs.strideSlow = 0.45f; fs.strideFast = 0.7f;
                 go.SetActive(true);
             }
@@ -385,6 +390,7 @@ namespace OrpheusVR
         {
             float target = 1f;
             if (Time.time < duckUntil) target *= 1f - lyreDuck;
+            if (OrpheusAudioCues.VoiceActive) target *= 1f - voiceDuck; // 대사가 묻히지 않게
             if (flow.flooding && !flow.drained) target *= floodAmbienceBoost;
             ambienceGain = Mathf.MoveTowards(ambienceGain, target, Time.deltaTime * 0.8f);
             if (bed) bed.volume = bedVolume * ambienceGain;

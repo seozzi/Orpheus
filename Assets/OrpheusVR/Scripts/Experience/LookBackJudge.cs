@@ -39,12 +39,22 @@ namespace OrpheusVR
         public event Action WarningStarted;
         public event Action Confirmed;
 
-        float hold;
+        float hold, graceUntil;
         bool wasWarning;
+
+        /// <summary>유예 중 (재정렬 직후): 경고·확정 없음</summary>
+        public bool InGrace => Time.time < graceUntil;
+
+        /// <summary>기준 방향을 다시 잡은 직후 호출. 누적된 유지 시간을 지우고 graceSeconds 동안 판정하지 않음</summary>
+        public void Recalibrate(float graceSeconds)
+        {
+            graceUntil = Time.time + Mathf.Max(0f, graceSeconds);
+            ClearState();
+        }
 
         void Update()
         {
-            if (!armed || !player)
+            if (!armed || !player || InGrace)
             {
                 ClearState();
                 return;

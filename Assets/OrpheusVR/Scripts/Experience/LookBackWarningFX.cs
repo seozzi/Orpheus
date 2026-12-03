@@ -32,6 +32,8 @@ namespace OrpheusVR
         public float fastInterval = 0.22f;
         [Tooltip("확정 카운트다운(120° 이상) 막바지 간격 (초)")]
         public float holdInterval = 0.08f;
+        [Tooltip("합성 비프 경고음. 녹음된 경고음(SFX-01)이 있으면 OrpheusAudioCues가 끔")]
+        public bool beepEnabled = true;
 
         static readonly int IntensityId = Shader.PropertyToID("_Intensity");
 
@@ -105,7 +107,7 @@ namespace OrpheusVR
             }
 
             // 경고음: 돌수록, 그리고 확정 카운트다운이 진행될수록 간격이 짧아짐
-            if (!active) { nextBeep = 0f; return; }
+            if (!active || !beepEnabled) { nextBeep = 0f; return; }
             if (Time.time >= nextBeep)
             {
                 source.pitch = Mathf.Lerp(1f, 1.35f, Mathf.Max(w, hold));
