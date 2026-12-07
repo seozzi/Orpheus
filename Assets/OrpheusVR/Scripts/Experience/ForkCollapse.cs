@@ -43,8 +43,16 @@ namespace OrpheusVR
         public Material streamMaterial;
         [Tooltip("본선 물길이 갈림길에서 끝나는 지점. 왼쪽 물길이 여기서 이어짐 (비우면 fork)")]
         public Transform streamStart;
-        [Tooltip("왼쪽 물길 길이 (m). 낙석 지점을 지나 어둠 속으로 흐려짐")]
+        [Tooltip("왼쪽 물길 길이 (m). 낙석 지점을 지나 어둠 속으로 흐려짐. streamToEnd면 무시")]
         public float streamLength = 11f;
+        [Tooltip("왼쪽 물길을 막다른 끝(검은 막 뒤)까지 끊김 없이 이음")]
+        public bool streamToEnd = true;
+        [Tooltip("갈림길 뒤 본선(오른쪽 길~출구) 바닥 물길을 처음엔 끄고, 왼쪽 길을 다녀오거나 오른쪽으로 바로 가면 켬")]
+        public bool hideRightStream = true;
+        [Tooltip("왼쪽을 안 가고 오른쪽으로 바로 들어선 뒤 물길을 켜기까지 (초)")]
+        public float directRightRevealDelay = 3f;
+        [Tooltip("물길 구간이 갈림길부터 차례로 켜지는 간격 (초)")]
+        public float revealStagger = 0.25f;
         [Tooltip("끝에서 흐려지는 길이 (m)")]
         public float streamFadeLength = 3.5f;
         [Tooltip("낙석 후 왼쪽 물길이 꺼지는 시간 (초)")]
@@ -86,8 +94,21 @@ namespace OrpheusVR
         public bool collapsed;
         public bool backstepping;
         public bool returned;
+        public bool turningToExit;
+
+        [Header("돌아와서 옆길로 돌기 (뒤돌아보기 판정과 충돌 방지)")]
+        [Tooltip("갈림길에서 이 거리(m) 안에 오면 옆길 방향도 정면으로 인정")]
+        public float forkZoneRadius = 4f;
+        [Tooltip("옆길(본선) 정면과 이 각도 안을 보며")]
+        public float exitAlignAngle = 45f;
+        [Tooltip("갈림길에서 이만큼(m) 나가면 평소 판정으로 복귀")]
+        public float exitResumeDistance = 5f;
+        [Tooltip("판정을 다시 켠 뒤 경고 없이 두는 시간 (초)")]
+        public float exitGrace = 1.5f;
 
         const string EURY = "에우리디케", NARR = "";
+        LookBackJudge Judge => flow ? flow.judge : null;
+        Vector3 exitDir; // 갈림길 → 본선 다음 경유점 (수평, 정규화). 돌아와서 향할 옆길
         AudioSource source;
         Vector3 floorAtCollapse;
         Vector3 forkDir; // 낙석 지점 → 갈림길 (수평, 정규화). 뒷걸음질 방향
@@ -101,6 +122,10 @@ namespace OrpheusVR
             if (hideAtStart != null) foreach (var go in hideAtStart) if (go) go.SetActive(false);
             if (lure) lure.SetActive(true);
             if (alternateGuide) alternateGuide.SetActive(false); // 오른쪽 길 안내는 낙석 뒤에
+            if (alternateGuide)
+                foreach (var r in alternateGuide.GetComponentsInChildren<MeshRenderer>(true))
+                    if (r.name.StartsWith("Revealed jade route")) r.gameObject.SetActive(false); // 초록 표식은 안 씀
+            if (hideRightStream) CollectRightStreams();
             BuildLeftStream();
             BuildEndVoid();
 
@@ -110,6 +135,7 @@ namespace OrpheusVR
                 Vector3 d = (fork ? fork.position : transform.position) - collapsePoint.position; d.y = 0f;
                 forkDir = d.sqrMagnitude > 1e-4f ? d.normalized : Vector3.back;
             }
+            exitDir = ExitDirection();
             source = gameObject.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.spatialBlend = 1f;
@@ -123,6 +149,8 @@ namespace OrpheusVR
 
         void Update()
         {
+            UpdateDirectRight();
+            if (turningToExit) { UpdateTurnToExit(); return; }
             if (!player || !collapsePoint || returned) return;
             Vector3 feet = player.FeetPosition;
 
@@ -137,8 +165,12 @@ namespace OrpheusVR
             {
                 // 에우리디케는 내 등 뒤(갈림길 쪽)에서 같이 물러남
                 if (eurydice && eurydice.Following) eurydice.behindOverride = forkDir;
-                bool back = route ? !route.InDeadEnd(feet) && Flat(feet - collapsePoint.position) > triggerDistance + 1f
-                                  : Flat(feet - collapsePoint.position) > triggerDistance + 4f;
+                float toFork = fork ? Flat(feet - fork.position) : float.MaxValue;
+                // 갈림길 가까이 오면 나갈 옆길 쪽도 정면으로 인정 → 몸을 옆길로 돌려도 경고 없음
+                if (Judge && toFork < forkZoneRadius && exitDir.sqrMagnitude > 1e-4f) Judge.altForward = exitDir;
+                bool back = toFork < 1.5f
+                            || (route ? !route.InDeadEnd(feet) && Flat(feet - collapsePoint.position) > triggerDistance + 1f
+                                      : Flat(feet - collapsePoint.position) > triggerDistance + 4f);
                 if (back) Return();
             }
         }
@@ -227,15 +259,18 @@ namespace OrpheusVR
                 if (withHer) { subtitle.Say(EURY, eurydiceLine); subtitle.Say(NARR, hintLine); }
                 else subtitle.Say(NARR, lostHintLine);
             }
-            // 떨어지고 나서 뒷걸음 모드
+            // 떨어지고 나서 뒷걸음 모드. 뒷걸음질 동안 정면 = 무너진 쪽 (갈림길 근처에서 본선 접선으로 바뀌며 생기는 오경고 방지)
             backstepping = true;
-            player.reverseWalk = true;
+            if (Judge) { Judge.forwardOverride = -forkDir; Judge.altForward = null; Judge.Recalibrate(0.5f); }
+            // 보는 방향으로 앞/뒤 자동: 무너진 쪽을 보고 있으면 갈림길 쪽으로 통로를 따라 뒷걸음, 갈림길·옆길 쪽을 보면 전진
+            player.guidedTarget = fork ? fork.position : collapsePoint.position + forkDir * 6f;
             yield return new WaitForSeconds(0.9f);
             Dust(floorAtCollapse + Vector3.up * 0.8f, 60, 1.2f, 2.6f, new Color(.5f, .47f, .42f, .55f), false);
             if (lure) lure.SetActive(false);
             // 길이 막힌 뒤에야 바닥 빛이 오른쪽 길로 바뀜
             yield return FadeLeftStream();
             if (alternateGuide) alternateGuide.SetActive(true);
+            RevealRightStreams();
         }
 
         /// <summary>
@@ -258,10 +293,17 @@ namespace OrpheusVR
                 if (Vector3.Dot(rel, cpDir) > 0.5f) path.Add(t.position); // 낙석 지점보다 안쪽 점만
             }
 
+            float maxLen = streamLength;
+            if (streamToEnd)
+            {
+                maxLen = 0f;
+                for (int i = 0; i < path.Count - 1; i++) { Vector3 d = path[i + 1] - path[i]; d.y = 0f; maxLen += d.magnitude; }
+            }
+
             // 0.2m 간격으로 바닥 위 점 찍기 (본선과 같은 굽이)
             var core = new System.Collections.Generic.List<Vector3>();
             float s = 0f;
-            for (int i = 0; i < path.Count - 1 && s < streamLength; i++)
+            for (int i = 0; i < path.Count - 1 && s < maxLen; i++)
             {
                 Vector3 a = path[i], b = path[i + 1];
                 Vector3 dir = b - a; dir.y = 0f;
@@ -269,7 +311,7 @@ namespace OrpheusVR
                 if (len < 0.05f) continue;
                 dir /= len;
                 Vector3 side = Vector3.Cross(Vector3.up, dir);
-                for (float d = core.Count == 0 ? 0f : 0.2f; d <= len + 0.01f && s + d <= streamLength; d += 0.2f)
+                for (float d = core.Count == 0 ? 0f : 0.2f; d <= len + 0.01f && s + d <= maxLen + 0.01f; d += 0.2f)
                 {
                     float u = s + d;
                     float wiggle = (Mathf.Sin(u * 0.85f) * 0.38f + Mathf.Sin(u * 2.1f + 1.3f) * 0.12f) * Mathf.Clamp01(u / 1.5f); // 이음매는 곧게
@@ -367,16 +409,129 @@ namespace OrpheusVR
             backstepping = false;
             returned = true;
             player.reverseWalk = false;
+            player.guidedTarget = null;
             if (eurydice) eurydice.behindOverride = null;
             if (alternateGuide) alternateGuide.SetActive(true);
+            RevealRightStreams();
             if (subtitle) subtitle.Say(NARR, returnedLine);
             player.Haptic(0.25f, 0.3f);
+            // 갈림길 구역을 벗어날 때까지 '무너진 쪽'과 '옆길' 둘 다 정면으로 인정 (몸을 돌리는 동안 경고 없음).
+            // 진짜 뒤(왔던 통로, 에우리디케 쪽)를 보면 여전히 경고.
+            var judge = Judge;
+            if (judge)
+            {
+                judge.forwardOverride = -forkDir;
+                if (exitDir.sqrMagnitude > 1e-4f) judge.altForward = exitDir;
+                turningToExit = true;
+            }
+        }
+
+        void UpdateTurnToExit()
+        {
+            var judge = Judge;
+            if (!judge || !player || (flow && (flow.lost || flow.stayed))) { EndTurnToExit(false); return; }
+            // 옆길로 exitResumeDistance만큼 나가면 평소 판정(경로 정면)으로 복귀
+            Vector3 feet = player.FeetPosition;
+            float dist = Flat(feet - (fork ? fork.position : transform.position));
+            bool away = dist > exitResumeDistance && (!route || !route.InDeadEnd(feet));
+            bool aligned = exitDir.sqrMagnitude > 1e-4f && Vector3.Angle(player.HeadForwardFlat, exitDir) < exitAlignAngle;
+            if ((away && aligned) || dist > exitResumeDistance * 2f) EndTurnToExit(true);
+        }
+
+        void EndTurnToExit(bool recalibrate)
+        {
+            turningToExit = false;
+            var judge = Judge;
+            if (!judge) return;
+            judge.suspended = false;
+            judge.forwardOverride = null;
+            judge.altForward = null;
+            if (recalibrate) judge.Recalibrate(exitGrace);
+        }
+
+        // ── 오른쪽 길~출구 바닥 물길: 처음엔 끄고, 왼쪽을 다녀오면(낙석) 또는 오른쪽으로 바로 가면 몇 초 뒤 켬 ──
+        readonly System.Collections.Generic.List<(GameObject go, float station)> rightStreams = new System.Collections.Generic.List<(GameObject, float)>();
+        bool rightRevealed;
+        float directRightSince = -1f;
+
+        void CollectRightStreams()
+        {
+            if (!route || !route.IsValid) return;
+            float forkStation = route.Station(fork ? fork.position : route.deadEndBranch != null && route.deadEndBranch.Length > 0 ? route.deadEndBranch[0].position : transform.position);
+            var holders = new System.Collections.Generic.List<Transform>();
+            var main = GameObject.Find("ORPHEUS - Key Visual/Blue stream");
+            if (main) holders.Add(main.transform);
+            if (alternateGuide) holders.Add(alternateGuide.transform);
+            foreach (var h in holders)
+                foreach (var r in h.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (!r.name.Contains("Stream")) continue;
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (!mf || !mf.sharedMesh || !mf.sharedMesh.isReadable || mf.sharedMesh.vertexCount < 2) continue;
+                    var v = mf.sharedMesh.vertices;
+                    float st = route.Station(r.transform.TransformPoint((v[0] + v[1]) * 0.5f));
+                    if (st < forkStation - 0.5f) continue; // 갈림길 앞 본선은 그대로
+                    rightStreams.Add((r.gameObject, st));
+                    r.gameObject.SetActive(false);
+                }
+            rightStreams.Sort((a, b) => a.station.CompareTo(b.station));
+        }
+
+        void RevealRightStreams()
+        {
+            if (rightRevealed) return;
+            rightRevealed = true;
+            if (rightStreams.Count > 0) StartCoroutine(RevealRightRoutine());
+        }
+
+        IEnumerator RevealRightRoutine()
+        {
+            foreach (var r in rightStreams)
+            {
+                if (r.go) r.go.SetActive(true);
+                yield return new WaitForSeconds(revealStagger);
+            }
+        }
+
+        /// <summary>왼쪽 길을 안 가고 오른쪽(본선)으로 바로 들어서면 directRightRevealDelay 뒤에 오른쪽 안내를 켬</summary>
+        void UpdateDirectRight()
+        {
+            if (rightRevealed || collapsed || !player || !route || !route.IsValid) return;
+            Vector3 feet = player.FeetPosition;
+            Vector3 f = fork ? fork.position : transform.position;
+            bool onRight = !route.InDeadEnd(feet) && route.Station(feet) > route.Station(f) + 1f;
+            if (!onRight) { directRightSince = -1f; return; }
+            if (directRightSince < 0f) directRightSince = Time.time;
+            if (Time.time - directRightSince >= directRightRevealDelay)
+            {
+                if (alternateGuide) alternateGuide.SetActive(true);
+                RevealRightStreams();
+            }
+        }
+
+        /// <summary>갈림길과 가장 가까운 본선 경유점 → 그다음 경유점 방향 (= 돌아와서 나갈 옆길)</summary>
+        Vector3 ExitDirection()
+        {
+            if (!route || !route.IsValid) return Vector3.zero;
+            Vector3 f = fork ? fork.position : route.deadEndBranch != null && route.deadEndBranch.Length > 0 ? route.deadEndBranch[0].position : transform.position;
+            int best = 0; float bd = float.MaxValue;
+            for (int i = 0; i < route.points.Length; i++)
+            {
+                if (!route.points[i]) continue;
+                float d = Flat(route.points[i].position - f);
+                if (d < bd) { bd = d; best = i; }
+            }
+            if (best + 1 >= route.points.Length || !route.points[best + 1]) return Vector3.zero;
+            Vector3 dir = route.points[best + 1].position - route.points[best].position; dir.y = 0f;
+            return dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.zero;
         }
 
         void OnDisable()
         {
-            if (player) player.reverseWalk = false;
+            if (player) { player.reverseWalk = false; player.guidedTarget = null; }
             if (eurydice) eurydice.behindOverride = null;
+            var judge = Judge;
+            if (judge && (backstepping || turningToExit)) { judge.forwardOverride = null; judge.altForward = null; judge.suspended = false; }
         }
 
         IEnumerator FallRock(Transform parent, Vector3 rest, float size, float startY, float delay)

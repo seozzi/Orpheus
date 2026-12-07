@@ -63,6 +63,8 @@ namespace OrpheusVR
         public event System.Action Cleared;
         /// <summary>(화자, 문장, 기본 시간) → 실제 시간. 녹음된 음성이 있으면 그 길이에 맞춤</summary>
         public System.Func<string, string, float, float> voiceTiming;
+        /// <summary>(화자, 문장) → true면 글자는 띄우지 않음 (녹음 음성만). 화자(CurrentSpeaker)·시간·LineStarted는 그대로</summary>
+        public System.Func<string, string, bool> hideText;
 
         void Start()
         {
@@ -101,7 +103,7 @@ namespace OrpheusVR
                 if (queue.Count > 0)
                 {
                     var l = queue.Dequeue();
-                    current = Format(l.speaker, l.text);
+                    current = hideText != null && hideText(l.speaker, l.text) ? "" : Format(l.speaker, l.text);
                     CurrentSpeaker = l.speaker ?? "";
                     until = Time.time + l.seconds;
                     newLine = true;

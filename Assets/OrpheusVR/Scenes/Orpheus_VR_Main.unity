@@ -62866,8 +62866,8 @@ MonoBehaviour:
   spawn: {fileID: 1470464936}
   hades: {fileID: 1726727381}
   eurydiceEnter: {fileID: 1597667970}
-  eurydiceEnterAhead: 2
-  eurydiceEnterLeft: 0.75
+  eurydiceAngleFromHades: 30
+  eurydiceEnterDistance: 2.2
   handhold: {fileID: 1957838711}
   eurydice: {fileID: 1528982048}
   handholdGlow: {fileID: 522499553}
@@ -69201,119 +69201,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 341022167}
   m_Mesh: {fileID: 4300000, guid: 215f459290d044e77bf44f7e16a206cc, type: 2}
---- !u!1 &343023908
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 343023909}
-  - component: {fileID: 343023912}
-  - component: {fileID: 343023911}
-  - component: {fileID: 343023910}
-  m_Layer: 0
-  m_Name: Lyre plinth
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 2147483647
-  m_IsActive: 1
---- !u!4 &343023909
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 343023908}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0.09783205, y: 0.1883535, z: -0.048534468, w: -0.9760104}
-  m_LocalPosition: {x: 13.5, y: 1.48, z: 30}
-  m_LocalScale: {x: 0.7, y: 0.25, z: 0.6}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 398256691}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!64 &343023910
-MeshCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 343023908}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 5
-  m_Convex: 0
-  m_CookingOptions: 30
-  m_Mesh: {fileID: 4300000, guid: d4eb2b3c06ae447b9aefda4a37962d47, type: 2}
---- !u!23 &343023911
-MeshRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 343023908}
-  m_Enabled: 1
-  m_CastShadows: 1
-  m_ReceiveShadows: 1
-  m_DynamicOccludee: 1
-  m_StaticShadowCaster: 0
-  m_MotionVectors: 1
-  m_LightProbeUsage: 1
-  m_ReflectionProbeUsage: 1
-  m_RayTracingMode: 2
-  m_RayTraceProcedural: 0
-  m_RayTracingAccelStructBuildFlagsOverride: 0
-  m_RayTracingAccelStructBuildFlags: 1
-  m_SmallMeshCulling: 1
-  m_ForceMeshLod: -1
-  m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
-  m_RendererPriority: 0
-  m_Materials:
-  - {fileID: 2100000, guid: 43692e402bc8a4c6ca4ede438079fd25, type: 2}
-  m_StaticBatchInfo:
-    firstSubMesh: 0
-    subMeshCount: 0
-  m_StaticBatchRoot: {fileID: 0}
-  m_ProbeAnchor: {fileID: 0}
-  m_LightProbeVolumeOverride: {fileID: 0}
-  m_ScaleInLightmap: 1
-  m_ReceiveGI: 1
-  m_PreserveUVs: 0
-  m_IgnoreNormalsForChartDetection: 0
-  m_ImportantGI: 0
-  m_StitchLightmapSeams: 1
-  m_SelectedEditorRenderState: 3
-  m_MinimumChartSize: 4
-  m_AutoUVMaxDistance: 0.5
-  m_AutoUVMaxAngle: 89
-  m_LightmapParameters: {fileID: 0}
-  m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_MaskInteraction: 0
-  m_AdditionalVertexStreams: {fileID: 0}
---- !u!33 &343023912
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 343023908}
-  m_Mesh: {fileID: 4300000, guid: 72954c45c7dd34596b0a88de9e053f1b, type: 2}
 --- !u!1001 &355534751
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -79623,6 +79510,10 @@ MonoBehaviour:
   streamMaterial: {fileID: 0}
   streamStart: {fileID: 0}
   streamLength: 11
+  streamToEnd: 1
+  hideRightStream: 1
+  directRightRevealDelay: 3
+  revealStagger: 0.25
   streamFadeLength: 3.5
   streamFadeOut: 1.2
   endVoidMaterial: {fileID: 2100000, guid: c56a073e466ef4aaba60879b9116027d, type: 2}
@@ -79659,6 +79550,10 @@ MonoBehaviour:
   collapsed: 0
   backstepping: 0
   returned: 0
+  turningToExit: 0
+  exitAlignAngle: 45
+  exitResumeDistance: 5
+  exitGrace: 1.5
 --- !u!1 &382363491
 GameObject:
   m_ObjectHideFlags: 0
@@ -79987,10 +79882,8 @@ Transform:
   m_Children:
   - {fileID: 1139467658}
   - {fileID: 655501691}
-  - {fileID: 343023909}
   - {fileID: 1978508302}
   - {fileID: 1121857317}
-  - {fileID: 2075532158}
   m_Father: {fileID: 1427041767}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &409151010
@@ -137457,6 +137350,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 655501691}
+  - component: {fileID: 655501692}
   m_Layer: 0
   m_Name: S2-1 - Lyre pickup
   m_TagString: Untagged
@@ -137473,13 +137367,28 @@ Transform:
   m_GameObject: {fileID: 655501690}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 13.5, y: 2.03, z: 30}
+  m_LocalPosition: {x: 13.9, y: 2.03, z: 29.1}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 143568018}
   m_Father: {fileID: 398256691}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &655501692
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 655501690}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0cd892d1fdf2a428fb4be01d07f5a6f3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::OrpheusVR.LyreHover
+  bobHeight: 0.06
+  bobSeconds: 3.2
+  swayDegrees: 2.5
 --- !u!1 &658995075
 GameObject:
   m_ObjectHideFlags: 0
@@ -168914,7 +168823,7 @@ Transform:
   m_GameObject: {fileID: 834622467}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 13.5, y: 2.03, z: 30}
+  m_LocalPosition: {x: 13.9, y: 2.03, z: 29.1}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -266366,7 +266275,7 @@ Transform:
   m_GameObject: {fileID: 1483776857}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 13.5, y: 3.03, z: 30}
+  m_LocalPosition: {x: 13.9, y: 3.03, z: 29.1}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -363294,6 +363203,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1978508302}
+  - component: {fileID: 1978508303}
   m_Layer: 0
   m_Name: S2-3 - Flood and Resonance
   m_TagString: Untagged
@@ -363325,6 +363235,27 @@ Transform:
   - {fileID: 1772506045}
   m_Father: {fileID: 398256691}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1978508303
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1978508301}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60b61a70e9c1b4a2592cc23b6a34bce8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::OrpheusVR.ResonanceStoneHint
+  flow: {fileID: 284377253}
+  stone: {fileID: 1549835466}
+  stoneMesh: {fileID: 4300000, guid: 72954c45c7dd34596b0a88de9e053f1b, type: 2}
+  outlineMask: {fileID: 2100000, guid: 26cfb21ff44e942ee8a5daf08381b3b7, type: 2}
+  outlineLine: {fileID: 2100000, guid: 4c2479434b519425c8d4ebd2ad91de9a, type: 2}
+  sparkMaterial: {fileID: 2100000, guid: 1eddf48b3868c4f969aed81b553e99ac, type: 2}
+  outlineColor: {r: 0.45, g: 1.6, b: 1.45, a: 1}
+  outlineWidth: 0.03
+  sparkColor: {r: 0.55, g: 1, b: 0.92, a: 1}
 --- !u!1 &1978927020
 GameObject:
   m_ObjectHideFlags: 0
@@ -374846,59 +374777,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 01bd87e415dc148178f71977ed8b8ee8, type: 3}
   m_PrefabInstance: {fileID: 2062367403}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &2075532157
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 2075532158}
-  - component: {fileID: 2075532159}
-  m_Layer: 0
-  m_Name: Lyre plinth blocker (invisible)
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 8
-  m_IsActive: 1
---- !u!4 &2075532158
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2075532157}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 13.513699, y: 2.73, z: 29.991943}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 398256691}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!65 &2075532159
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2075532157}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 1.4, y: 3, z: 1.4}
-  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &2081103858
 GameObject:
   m_ObjectHideFlags: 0

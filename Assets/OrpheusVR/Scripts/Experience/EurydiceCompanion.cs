@@ -153,6 +153,35 @@ namespace OrpheusVR
             actor.Fade(true, fadeSeconds);
         }
 
+        /// <summary>
+        /// 넘어질 자리: 항상 플레이어 등 뒤(진행 방향 반대). 따라오던 자리가 이미 등 뒤면 그 자리, 아니면 등 뒤 followDistance 지점.
+        /// 시선이 아니라 길의 진행 방향 기준이라, 플레이어가 어디를 보든 눈앞에 나타나지 않음
+        /// </summary>
+        public Vector3 FallPointBehind()
+        {
+            if (!player) return actor ? actor.transform.position : Vector3.zero;
+            Vector3 feet = player.FeetPosition;
+            Vector3 ahead = route && route.IsValid ? route.Tangent(feet) : player.HeadForwardFlat;
+            ahead.y = 0f;
+            ahead = ahead.sqrMagnitude > 1e-4f ? ahead.normalized : Vector3.forward;
+            if (actor && actor.IsVisible)
+            {
+                Vector3 cur = actor.transform.position - feet; cur.y = 0f;
+                if (Vector3.Dot(cur, ahead) < -0.5f && cur.magnitude < followDistance * 1.6f) return actor.transform.position;
+            }
+            Vector3 p = feet - ahead * followDistance;
+            if (actor) p.y = actor.transform.position.y;
+            return p;
+        }
+
+        /// <summary>플레이어 등 뒤에서 넘어짐 (S2-3: 목소리만 들리고 앞에는 보이지 않음)</summary>
+        public void FallBehind()
+        {
+            if (!actor) return;
+            Following = false;
+            Run(FallRoutine(FallPointBehind()));
+        }
+
         /// <summary>넘어짐 (S2-3). at이 없으면 현재 위치에서</summary>
         public void Fall(Transform at)
         {

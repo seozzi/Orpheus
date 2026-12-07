@@ -29,12 +29,15 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _AdditionalLightScale: 0.2
     - _AlphaClip: 0.03
     - _AmbientScale: 1.5
     - _BlurMip: 3.5
     - _Dissolve: 0
     - _EdgeDarken: 0
     - _Exposure: 1.6
+    - _LightCeiling: 1.2
+    - _LightSaturation: 0.6
     - _MainLightScale: 0.25
     - _MinLight: 0.55
     - _NoiseScale: 18

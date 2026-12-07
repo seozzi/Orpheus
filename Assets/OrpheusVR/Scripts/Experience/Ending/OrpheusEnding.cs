@@ -40,9 +40,9 @@ namespace OrpheusVR
 
         [Header("침실")]
         [Tooltip("침실에 들어오고 엔딩 문구까지 최소/최대 시간 (초). 부조판을 4초 바라보면 최소 시간 뒤에 문구가 뜸")]
-        public float lineMinDelay = 16f;
-        public float lineMaxDelay = 38f;
-        public float tabletGazeSeconds = 4f;
+        public float lineMinDelay = 9f;
+        public float lineMaxDelay = 20f;
+        public float tabletGazeSeconds = 2f;
         public float lineHoldSeconds = 7f;
         public float blackOutSeconds = 3f;
 
@@ -162,7 +162,8 @@ namespace OrpheusVR
                     if (Mathf.Abs(a - veil.Alpha) > 0.003f) veil.Set(Color.white, a);
                 }
                 if (k > 0f) StartMusic();
-                if (flow.station >= trigger && flow.judge && !flow.stayed)
+                // 선택을 마치고 하데스 대사가 끝난 뒤에만 (ExitOpen). 그 전에는 출구 앞에 서 있어도 엔딩으로 넘어가지 않음
+                if (flow.ExitOpen && flow.station >= trigger && flow.judge && !flow.stayed)
                 {
                     flow.stage = OrpheusFlow.Stage.Epilogue; // 동굴 에필로그 대신 새 엔딩
                     flow.judge.armed = false;
@@ -199,6 +200,13 @@ namespace OrpheusVR
                 var pts = f.route.points;
                 r.route = new Vector3[pts.Length];
                 for (int i = 0; i < pts.Length; i++) r.route[i] = pts[i].position;
+                var br = f.route.deadEndBranch; // 갈림길(막다른 왼쪽 길)도 실제 기록처럼 넣음
+                if (br != null && br.Length > 0)
+                {
+                    var list = new List<Vector3>();
+                    foreach (var b in br) if (b) list.Add(b.position);
+                    r.deadEnd = list.ToArray();
+                }
                 float t = 0f;
                 for (int i = 1; i < pts.Length; i++)
                 {

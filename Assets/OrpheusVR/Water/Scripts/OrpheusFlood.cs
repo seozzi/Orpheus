@@ -165,7 +165,10 @@ namespace OrpheusVR
             BuildRocks();
             feetSplash = MakeSplash(transform, "Feet splash", 0.6f, 40);
             CollectLights();
+            // 물줄기(파티클 24개·메시·머티리얼)를 균열 순간이 아니라 시작할 때 미리 만들어 둠 (침수 시작 끊김 방지)
+            BuildJets();
             surface.SetActive(false);
+            StartCoroutine(WarmupShaders());
             Debug.Log("[OrpheusFlood] 준비: 물줄기 " + cracks.Length + "곳, 조명 " + lights.Count + "개");
         }
 
@@ -233,7 +236,6 @@ namespace OrpheusVR
             surface.SetActive(true);
             if (!fogSaved) { fogColorBase = RenderSettings.fogColor; fogSaved = true; }
 
-            BuildJets();
             // 균열: 굉음 + 강한 진동 + 조명 깜빡 + 돌·먼지
             if (jets.Count > 0) PlayAt(crackClip, jets[0].origin, crackVolume, 0.95f, 1f);
             PlayAt(crackClip, flow.player ? flow.player.HeadPosition : jets[0].origin, crackVolume * 0.45f, 0.8f, 0f);
@@ -346,6 +348,55 @@ namespace OrpheusVR
                 surface.SetActive(false);
                 Vector3 wp = flow.water.position; wp.y = waterBase; flow.water.position = wp;
             }
+        }
+
+        // ── 셰이더 미리 데우기 ────────────────────────────────
+        // 퀘스트(Vulkan)는 어떤 셰이더·머티리얼 조합이 처음 화면에 그려질 때 파이프라인을 만드느라 프레임이 멈춤.
+        // 시작 직후 눈앞에 0.1mm 크기로 한 번씩 그려서 미리 만들어 둠 (보이지 않음).
+        System.Collections.IEnumerator WarmupShaders()
+        {
+            yield return null; yield return null;
+            var cam = Camera.main;
+            if (!cam) yield break;
+            var holder = new GameObject("Flood shader warmup");
+            holder.transform.SetParent(cam.transform, false);
+            holder.transform.localPosition = new Vector3(0f, 0f, 1.5f);
+            holder.transform.localScale = Vector3.one * 1e-4f;
+            var sf = surface ? surface.GetComponent<MeshFilter>() : null;
+            if (sf) AddWarm(holder.transform, sf.sharedMesh, waterMat);
+            if (jets.Count > 0) AddWarm(holder.transform, jets[0].mesh, jets[0].coreMat);
+
+            var systems = new List<ParticleSystem> { rocks, rockSplash, feetSplash };
+            if (jets.Count > 0) { var j = jets[0]; systems.AddRange(new[] { j.stream, j.burst, j.splash, j.mist, j.ripples, j.boil }); }
+            Vector3 p = cam.transform.position + cam.transform.forward * 1.5f;
+            for (int f = 0; f < 3; f++)
+            {
+                foreach (var ps in systems)
+                {
+                    if (!ps) continue;
+                    var ep = new ParticleSystem.EmitParams { position = p, velocity = Vector3.zero, startSize = 1e-4f, startLifetime = 0.15f, applyShapeToPosition = false };
+                    if (ps.main.startSize3D) ep.startSize3D = Vector3.one * 1e-4f;
+                    ps.Emit(ep, 1);
+                }
+                yield return null;
+            }
+            Destroy(holder);
+            yield return new WaitForSeconds(0.2f);
+            foreach (var ps in systems) if (ps && phase == Phase.Idle) ps.Clear();
+        }
+
+        static void AddWarm(Transform parent, Mesh mesh, Material mat)
+        {
+            if (!mesh || !mat) return;
+            var go = new GameObject("warm " + mat.name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.BlendProbesAndSkybox;
         }
 
         // ── 물줄기 ───────────────────────────────────────────

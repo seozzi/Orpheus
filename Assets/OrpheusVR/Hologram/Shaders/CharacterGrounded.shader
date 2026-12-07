@@ -21,6 +21,9 @@ Shader "OrpheusVR/Character Grounded"
   _AmbientScale("Ambient Scale",Range(0,4))=1.5
   _MainLightScale("Main (directional) Light Scale",Range(0,1))=0.25
   _Wrap("Light Wrap (soft skin/cloth)",Range(0,1))=0.6
+  _AdditionalLightScale("Point/Spot Light Scale",Range(0,1))=1
+  _LightCeiling("Light Ceiling (hue-preserving clamp)",Range(0.5,8))=8
+  _LightSaturation("Light Color Saturation",Range(0,1))=1
   _NormalStrength("Pseudo Normal Strength",Range(0,12))=4
   _NormalSpread("Pseudo Normal Spread (uv)",Range(0.002,0.05))=0.014
   _BlurMip("Blur Mip",Range(0,7))=3.5
@@ -54,6 +57,7 @@ Shader "OrpheusVR/Character Grounded"
    CBUFFER_START(UnityPerMaterial)
     float4 _MainTex_ST,_Tint;
     float _Opacity,_Dissolve,_NoiseScale,_SceneLighting,_Exposure,_MinLight,_AmbientScale,_MainLightScale,_Wrap;
+    float _AdditionalLightScale,_LightCeiling,_LightSaturation;
     float _NormalStrength,_NormalSpread,_BlurMip,_EdgeDarken,_AlphaClip,_Seed;
    CBUFFER_END
    struct Attributes {float4 positionOS:POSITION;float2 uv:TEXCOORD0;UNITY_VERTEX_INPUT_INSTANCE_ID};
@@ -87,7 +91,7 @@ Shader "OrpheusVR/Character Grounded"
     uint count=GetAdditionalLightsCount();
     LIGHT_LOOP_BEGIN(count)
      Light l=GetAdditionalLight(lightIndex,pos);
-     sum+=l.color*l.distanceAttenuation*saturate((dot(n,l.direction)+_Wrap)/(1+_Wrap));
+     sum+=l.color*l.distanceAttenuation*_AdditionalLightScale*saturate((dot(n,l.direction)+_Wrap)/(1+_Wrap));
     LIGHT_LOOP_END
     #endif
     return sum;
@@ -111,7 +115,11 @@ Shader "OrpheusVR/Character Grounded"
     float3 nq=normalize(float3((aL-aR)*_NormalStrength,(aD-aU)*_NormalStrength,1));
     float3 nWS=normalize(i.axR*nq.x+i.axU*nq.y-i.axF*nq.z);
     float2 suv=GetNormalizedScreenSpaceUV(i.positionCS);
-    half3 light=max(Accumulate(nWS,i.world,suv)*_Exposure,_MinLight);
+    half3 light=Accumulate(nWS,i.world,suv)*_Exposure;
+    // 가까운 색 조명에 얼굴이 하얗게/한 색으로 날아가지 않게: 채도 낮추고 색상 유지한 채 상한
+    light=lerp((half3)dot(light,half3(.299,.587,.114)),light,_LightSaturation);
+    light*=min(1,_LightCeiling/max(max(light.r,max(light.g,light.b)),1e-3));
+    light=max(light,_MinLight);
     half3 col=c.rgb*_Tint.rgb;
     col*=lerp(half3(1,1,1),light,_SceneLighting);
     // 실루엣 가장자리를 살짝 어둡게 (빛나는 테두리의 반대: 공간에 놓인 물체처럼)

@@ -23,6 +23,11 @@ namespace OrpheusVR.Editor
     public static class OrpheusEndingHomeBuilder
     {
         const string ScenePath = OrpheusEnding.HomeScenePath;
+        const string SleepingTexPath = "Assets/OrpheusVR/Hologram/Textures/eurydice_sleeping.png";
+        // 잠든 에우리디케 자리 (Bed 그룹 기준): 쿼드를 눕혀(x 90°) 머리가 베개 쪽 +z로 오게 y 90°, 베개 쪽이 살짝 높게
+        static readonly Vector3 SleepingPos = new Vector3(-0.38f, 0.743f, -0.06f); // 베개 꼭대기(0.765) 위로 머리, 발은 담요 위
+        static readonly Quaternion SleepingRot = Quaternion.Euler(-2.8f, 0f, 0f) * Quaternion.Euler(90f, 90f, 0f);
+        static readonly Vector3 SleepingScale = new Vector3(1.75f, 1.75f * 604f / 1788f, 1f); // 이미지 1788x604
         const string Dir = "Assets/OrpheusVR/Ending";
         const string MatDir = Dir + "/Materials";
         const string TexDir = Dir + "/Textures";
@@ -242,10 +247,12 @@ namespace OrpheusVR.Editor
             windowView.SetFloat("_Exposure", 1.35f);
             windowView.SetFloat("_Rotation", 120f);
 
-            // 잠든 에우리디케: 홀로그램 셰이더 그대로 (불투명도만 높임)
+            // 잠든 에우리디케: 홀로그램 셰이더 그대로 (불투명도만 높임). 위에서 내려다본 반듯이 누워 잠든 모습
+            // (eurydice_lying_peaceful_green.mp4 한 프레임을 크로마키로 뺀 PNG, 머리가 왼쪽)
             var standing = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/OrpheusVR/Hologram/Textures/eurydice_standing_softglow.png");
+            var sleeping = AssetDatabase.LoadAssetAtPath<Texture2D>(SleepingTexPath);
             eurydiceSleep = LoadOrCreate(MatDir + "/Home Eurydice sleeping.mat", "OrpheusVR/Eurydice Unlit Dissolve");
-            eurydiceSleep.SetTexture("_MainTex", standing);
+            eurydiceSleep.SetTexture("_MainTex", sleeping);
             eurydiceSleep.SetFloat("_Opacity", 0.93f);
             eurydiceSleep.SetFloat("_Dissolve", 0f);
             eurydiceSleep.SetFloat("_GlowOpacity", 0.06f);
@@ -465,10 +472,10 @@ namespace OrpheusVR.Editor
             var p2 = Node(g, "Pillow - mine (pressed)", new Vector3(0.38f, 0.675f, 0.72f), Quaternion.Euler(0f, -6f, 4f)); p2.localScale = new Vector3(1f, 0.7f, 1f);
             Attach(p2, pillow, linen, false);
 
-            // 잠든 에우리디케 (성공): 누운 2D 홀로그램. 내 쪽(+x)으로 손을 뻗은 모습이 되도록 좌우 반전
-            var she = Node(g, "Eurydice sleeping (brought back)", new Vector3(-0.36f, 0.86f, 0.05f), Quaternion.Euler(62f, 0f, 0f)); // 베개에 기대 반쯤 누운 자세
+            // 잠든 에우리디케 (성공): 침대에 반듯이 누운 2D 홀로그램. 머리는 베개(+z), 얼굴은 위로
+            var she = Node(g, "Eurydice sleeping (brought back)", SleepingPos, SleepingRot);
             var img = Node(she, "Image", Vector3.zero, Quaternion.identity);
-            img.localScale = new Vector3(-1.72f * 1024f / 1536f, 1.72f, 1f);
+            img.localScale = SleepingScale;
             var qf = img.gameObject.AddComponent<MeshFilter>(); qf.sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
             var qr = img.gameObject.AddComponent<MeshRenderer>(); qr.sharedMaterial = eurydiceSleep;
             qr.shadowCastingMode = ShadowCastingMode.Off; qr.receiveShadows = false;

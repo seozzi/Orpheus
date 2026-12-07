@@ -27,6 +27,13 @@ namespace OrpheusVR
         public bool locomotionEnabled = true;
         [Tooltip("뒷걸음 모드: 팔 흔들기·앞으로 이동 입력이 모두 뒤로 걷기가 됨 (S2-2 낙석 후 ForkCollapse가 켜고 끔)")]
         public bool reverseWalk;
+        /// <summary>
+        /// 값이 있으면 '보는 방향에 따라 앞/뒤 자동' 걷기: 이 지점을 등지고 있으면(머리가 반대쪽) 그 지점 쪽으로 뒷걸음질,
+        /// 그 지점 쪽을 보고 있으면 평소처럼 머리 방향으로 전진. 뒷걸음질은 머리 반대가 아니라 목표 쪽(통로 방향)으로 곧게 감.
+        /// </summary>
+        [System.NonSerialized] public Vector3? guidedTarget;
+        /// <summary>guidedTarget 모드에서 지금 뒷걸음질 중인지</summary>
+        public bool GuidedBackstep { get; private set; }
 
         [Header("Arm swing (팔 흔들기 이동)")]
         public bool armSwingEnabled = true;
@@ -65,6 +72,10 @@ namespace OrpheusVR
         public float xrHeightOffset = 0f;
         [Tooltip("헤드셋이 바닥 기준이 아닌 눈높이 기준으로 추적될 때 대신 쓰는 눈높이 (m)")]
         public float xrFallbackEyeHeight = 1.65f;
+        [Tooltip("헤드셋을 쓴 직후 실제 눈높이를 재서, 서 있는 키로 볼 수 없는 값(바닥이 가슴·허리에 보이는 등)이면 자동 보정")]
+        public bool xrAutoHeightCheck = true;
+        [Tooltip("서서 플레이할 때 정상으로 보는 눈높이 범위 (m). 벗어나면 xrFallbackEyeHeight로 맞춤")]
+        public Vector2 xrStandingEyeRange = new Vector2(1.15f, 2.1f);
 
         [Header("Desktop preview")]
         public float desktopEyeHeight = 1.6f;
@@ -80,7 +91,11 @@ namespace OrpheusVR
         OVRScreenFade fader;
         readonly System.Collections.Generic.List<XRInputSubsystem> inputSubsystems = new System.Collections.Generic.List<XRInputSubsystem>();
         bool originChecked;
-        float xrOriginOffset;
+        float xrOriginOffset, xrAutoOffset;
+        // 자동 눈높이 확인: 착용 감지 후 잠깐 기다렸다가 머리 높이를 평균
+        float heightCheckWornTime = -1f, heightSampleSum;
+        int heightSamples;
+        bool heightChecked;
         float pitch, fallSpeed;
         bool turnReady = true;
         /// <summary>한 손의 앞뒤 흔들기 추적 (끝점 → 끝점 = 한 걸음)</summary>
@@ -135,6 +150,8 @@ namespace OrpheusVR
         void Start()
         {
             if (head) fader = head.GetComponent<OVRScreenFade>();
+            OVRManager.HMDMounted += RequestHeightCheck;
+            if (OVRManager.display != null) OVRManager.display.RecenteredPose += RequestHeightCheck;
             ApplyEyeHeight();
         }
 
@@ -143,7 +160,8 @@ namespace OrpheusVR
             if (!rig || !rig.trackingSpace) return;
             if (IsXR) EnsureFloorOrigin();
             // 헤드셋은 바닥 기준 추적(실제 키 그대로)이라 0 (+미세 조정), 바닥 기준을 못 쓰면 대신 눈높이만큼 올림. 데스크톱은 눈높이만큼
-            float y = IsXR ? xrOriginOffset + xrHeightOffset : desktopEyeHeight;
+            if (IsXR) UpdateHeightCheck();
+            float y = IsXR ? xrOriginOffset + xrAutoOffset + xrHeightOffset : desktopEyeHeight;
             rig.trackingSpace.localPosition = Vector3.up * y;
             if (IsXR) rig.trackingSpace.localRotation = Quaternion.identity;
         }
@@ -170,6 +188,42 @@ namespace OrpheusVR
                 Debug.Log("[OrpheusPlayer] 추적 원점 " + mode + ", 높이 보정 " + xrOriginOffset + "m");
                 return;
             }
+        }
+
+        /// <summary>
+        /// 실제 눈높이 확인. 추적 원점이 '바닥'으로 보고돼도 런타임이 실제로는 앱을 켠 순간의 헤드셋 위치를 원점으로 쓰거나
+        /// (Build And Run 때 헤드셋을 손에 들고 있으면 그 높이가 바닥이 됨) Quest 바닥 설정이 틀어지면 바닥이 가슴 높이에 보임.
+        /// 착용 1초 뒤 0.5초간 머리 높이를 재서 서 있는 눈높이 범위를 벗어나면 xrFallbackEyeHeight에 맞춤.
+        /// 재중심(메타 버튼 길게)이나 다시 착용하면 새로 잼. 그 사이 웅크리거나 앉는 동작에는 반응하지 않음.
+        /// </summary>
+        void UpdateHeightCheck()
+        {
+            if (!xrAutoHeightCheck || heightChecked || !originChecked || !head) return;
+            bool worn = !OVRManager.instance || OVRManager.instance.isUserPresent;
+            Vector3 local = head.localPosition;
+            if (!worn || local == Vector3.zero) { heightCheckWornTime = -1f; heightSamples = 0; heightSampleSum = 0f; return; }
+            if (heightCheckWornTime < 0f) heightCheckWornTime = Time.unscaledTime;
+            float t = Time.unscaledTime - heightCheckWornTime;
+            if (t < 1f) return;
+            heightSampleSum += local.y; heightSamples++;
+            if (t < 1.5f) return;
+            float eye = xrOriginOffset + heightSampleSum / heightSamples; // 리그 바닥 기준 실제 눈높이
+            xrAutoOffset = eye < xrStandingEyeRange.x || eye > xrStandingEyeRange.y ? xrFallbackEyeHeight - eye : 0f;
+            heightChecked = true;
+            Debug.Log("[OrpheusPlayer] 측정 눈높이 " + eye.ToString("F2") + "m, 자동 보정 " + xrAutoOffset.ToString("F2") + "m");
+        }
+
+        /// <summary>재중심·재착용 때 눈높이를 다시 잼</summary>
+        void RequestHeightCheck()
+        {
+            // 이전 보정값은 새로 잴 때까지 유지 (측정값은 보정과 무관하게 원점 기준이라 그대로 비교 가능)
+            heightChecked = false; heightCheckWornTime = -1f; heightSamples = 0; heightSampleSum = 0f;
+        }
+
+        void OnDestroy()
+        {
+            OVRManager.HMDMounted -= RequestHeightCheck;
+            if (OVRManager.display != null) OVRManager.display.RecenteredPose -= RequestHeightCheck;
         }
 
         void Update()
@@ -212,9 +266,26 @@ namespace OrpheusVR
             }
 
             // 뒷걸음 모드: 앞으로 가려는 입력도 뒤로 (팔 흔들기와 같은 느낌으로 미리보기)
-            if (reverseWalk) move.y = -Mathf.Abs(move.y);
+            // 보는 방향으로 앞/뒤 자동 (목표와 머리 방향의 내적, 옆을 볼 땐 직전 상태 유지)
+            Vector3 toTarget = Vector3.zero;
+            if (guidedTarget.HasValue)
+            {
+                toTarget = guidedTarget.Value - FeetPosition; toTarget.y = 0f;
+                if (toTarget.sqrMagnitude > 1e-4f) toTarget.Normalize();
+                float d = Vector3.Dot(HeadForwardFlat, toTarget);
+                if (d < -0.17f) GuidedBackstep = true;       // 약 100° 넘게 등짐
+                else if (d > 0.17f) GuidedBackstep = false;  // 약 80° 안쪽을 봄
+            }
+            else GuidedBackstep = false;
+            bool guidedBack = GuidedBackstep && toTarget.sqrMagnitude > 0.5f;
+
+            if (reverseWalk && !guidedTarget.HasValue) move.y = -Mathf.Abs(move.y);
             Vector3 velocity = Vector3.zero;
-            if (locomotionEnabled && move.magnitude > deadZone)
+            if (guidedBack && locomotionEnabled && move.magnitude > deadZone)
+            {
+                velocity = toTarget * Mathf.Min(1f, move.magnitude) * moveSpeed; // 스틱을 어느 쪽으로 밀어도 목표 쪽으로 뒷걸음
+            }
+            else if (locomotionEnabled && move.magnitude > deadZone)
             {
                 Vector3 fwd = HeadForwardFlat;
                 Vector3 right = Vector3.Cross(Vector3.up, fwd);
@@ -227,7 +298,8 @@ namespace OrpheusVR
             {
                 // 스틱과 함께 쓰면 큰 쪽을 따름 (더해서 과속하지 않게)
                 // 제자리 팔 흔들기는 앞뒤 구분이 없으므로 뒷걸음 모드에서는 머리 반대 방향으로 걸음
-                Vector3 swing = HeadForwardFlat * (reverseWalk ? -swingSpeed : swingSpeed);
+                Vector3 swing = guidedBack ? toTarget * swingSpeed
+                              : HeadForwardFlat * (reverseWalk && !guidedTarget.HasValue ? -swingSpeed : swingSpeed);
                 if (swing.sqrMagnitude > velocity.sqrMagnitude) velocity = swing;
             }
             fallSpeed = body.isGrounded ? -1f : fallSpeed - 9.81f * Time.deltaTime;

@@ -52,3 +52,7 @@ CLAUDE.local.md
 *_BackUpThisFolder_ButDontShipItWithYourGame/
 /Assets/Screenshots/
 /Assets/Screenshots.meta
+
+# Unity 크래시 복구 씬 (로컬 전용)
+/Assets/_Recovery/
+/Assets/_Recovery.meta

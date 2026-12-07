@@ -222,8 +222,9 @@ namespace OrpheusVR.Editor
             Point("Hades jade aura",P(0,3,3),new Color(.25f,.85f,.76f),5,12);
             Anchor("Hades face / dialogue anchor",hades.transform.position);Anchor("Eurydice enters from left",P(-4,1,.2f));Anchor("Handhold interaction",P(-1,1,1.1f));
             foreach(int side in new[]{-1,1})for(int i=0;i<3;i++)Boulder("Chamber basalt column",P(side*(5+i*.4f),-4+i*4,2),new Vector3(.8f,2.6f,1),chamber,darkRock);
-            var lyre=Group("S2-1 - Lyre pickup",props);lyre.position=P(13.5f,30,.8f);
-            Boulder("Lyre plinth",P(13.5f,30,.25f),new Vector3(.7f,.25f,.6f),props,darkRock);
+            var lyre=Group("S2-1 - Lyre pickup",props);lyre.position=P(13.9f,29.1f,.8f); // 통로 가운데 (2026-12-07)
+            lyre.gameObject.AddComponent<LyreHover>();
+            // 받침돌 없음: 안내선이 지나가며 걸려서 뺌. 리라는 LyreHover로 공중에 떠 있음 (2026-12-07)
             for(int side=-1;side<=1;side+=2)Primitive("Lyre arm",PrimitiveType.Cylinder,lyre.position+new Vector3(side*.25f,.3f,0),new Vector3(.07f,.38f,.07f),lyre,gold,false);
             Primitive("Lyre bridge",PrimitiveType.Cube,lyre.position+new Vector3(0,.65f,0),new Vector3(.58f,.08f,.1f),lyre,gold,false);
             Primitive("Lyre bowl",PrimitiveType.Sphere,lyre.position,new Vector3(.65f,.3f,.15f),lyre,gold,false);

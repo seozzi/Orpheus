@@ -32,7 +32,11 @@ namespace OrpheusVR
         [Range(0f, 1f)] public float sfxVolume = 0.8f;
         [Range(0f, 1f)] public float bgmVolume = 0.55f;
         [Tooltip("대사가 나올 때 배경음을 줄이는 비율")]
-        [Range(0f, 1f)] public float bgmDuckDuringVoice = 0.45f;
+        [Range(0f, 1f)] public float bgmDuckDuringVoice = 0.75f;
+        [Tooltip("대사 사이 짧은 틈에는 배경음을 다시 올리지 않음 (초)")]
+        public float bgmDuckHold = 1.2f;
+        [Tooltip("대사가 시작될 때 배경음을 줄이는 속도 / 대사가 끝난 뒤 다시 올리는 속도 (볼륨/초)")]
+        public float bgmDuckDownSpeed = 1.5f, bgmDuckUpSpeed = 0.25f;
         [Range(0f, 1f)] public float warningLoopVolume = 0.9f;
         [Range(0f, 1f)] public float spiritLoopVolume = 0.5f;
         [Tooltip("침실 엔딩에서 창밖 지상 소리(SFX-29) 볼륨")]
@@ -194,6 +198,41 @@ namespace OrpheusVR
 
             Hook();
             lastStage = flow.stage;
+            StartCoroutine(Prewarm());
+        }
+
+        // 나중에 처음 쓰일 효과음·배경음을 미리 비동기로 읽어 둠.
+        // 쓰는 순간 Resources.Load + 압축 풀기를 하면 그 프레임이 멈춤 (침수 시작 때 끊기던 원인)
+        static readonly string[] PrewarmPaths =
+        {
+            "BGM/BGM_04_Flood", "SFX/Water/SFX_19_Drain", "SFX/SFX_18_Debris", "SFX/SFX_09_StoneTone",
+            "SFX/SFX_13_PathReveal", "SFX/SFX_20_StoneRise", "SFX/SFX_02_LossSting", "SFX/SFX_14_Fall",
+            "SFX/SFX_11_SpiritVanish", "SFX/SFX_12_GuideLight", "SFX/SFX_21_HandHold_On", "SFX/SFX_21_HandHold_Off",
+            "SFX/SFX_22_Transition", "SFX/SFX_23_Hades", "SFX/SFX_24_Eury", "SFX/SFX_25_ChoiceAppear",
+            "SFX/SFX_26_ChoiceSelect", "SFX/SFX_28_TrajectoryReveal", "SFX/Lyre/SFX_08_Rock_Motif",
+            "SFX/Lyre/SFX_06_Lyre_Note_C1", "SFX/Lyre/SFX_06_Lyre_Note_C2", "SFX/Lyre/SFX_06_Lyre_Note_C3",
+            "SFX/Lyre/SFX_06_Lyre_Note_C4", "SFX/Lyre/SFX_06_Lyre_Note_C5", "SFX/Lyre/SFX_06_Lyre_Note_C6",
+            "SFX/Lyre/SFX_06_Lyre_Note_C7", "BGM/BGM_02_03_Hades_Tension", "BGM/BGM_05_EndA", "BGM/BGM_06_EndB",
+        };
+
+        IEnumerator Prewarm()
+        {
+            yield return new WaitForSeconds(1f);
+            foreach (var path in PrewarmPaths)
+            {
+                if (cache.ContainsKey(path)) continue;
+                var req = Resources.LoadAsync<AudioClip>(Root + path);
+                yield return req;
+                if (!cache.ContainsKey(path)) cache[path] = req.asset as AudioClip;
+            }
+            // 물 발걸음: 한 파일을 걸음 단위로 자르는 계산을 미리 (물에 들어가는 순간 하지 않게)
+            var water = Load("SFX/Footsteps/SFX_05_Step_Water");
+            if (water)
+            {
+                while (water.loadState == AudioDataLoadState.Loading) yield return null;
+                yield return null;
+                OrpheusFootsteps.PrewarmSlices(water);
+            }
         }
 
         void Hook()
@@ -205,6 +244,7 @@ namespace OrpheusVR
                 subtitle.LineStarted += OnLineStarted;
                 subtitle.Cleared += OnSubtitleCleared;
                 subtitle.voiceTiming = VoiceTiming;
+                subtitle.hideText = HideText;
             }
             if (flow.judge)
             {
@@ -222,6 +262,7 @@ namespace OrpheusVR
                 subtitle.LineStarted -= OnLineStarted;
                 subtitle.Cleared -= OnSubtitleCleared;
                 if (subtitle.voiceTiming == (System.Func<string, string, float, float>)VoiceTiming) subtitle.voiceTiming = null;
+                if (subtitle.hideText == (System.Func<string, string, bool>)HideText) subtitle.hideText = null;
             }
             if (flow && flow.judge)
             {
@@ -284,6 +325,16 @@ namespace OrpheusVR
             return Mathf.Max(share, 0.8f);
         }
 
+        /// <summary>자막은 띄우지 않음: 인물 대사(하데스·에우리디케·정령)는 음성만, 괄호 지문·조작 안내도 숨김.
+        /// 녹음이 없는 인물 대사만 예외로 자막에 남김 (소리 없이 지나가지 않게)</summary>
+        bool HideText(string speaker, string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            if (string.IsNullOrEmpty(speaker)) return true; // 지문·안내
+            if (!byText.TryGetValue(text, out var hit)) return false;
+            return hit.line.loaded;
+        }
+
         void OnLineStarted(string speaker, string text)
         {
             if (string.IsNullOrEmpty(text) || !byText.TryGetValue(text, out var hit)) return;
@@ -309,7 +360,22 @@ namespace OrpheusVR
                 voice2D.clip = l.loaded;
                 voice2D.volume = l.speaker == SPIRIT ? spiritVoiceVolume : voiceVolume;
                 voice2D.Play();
+                StartCoroutine(WatchVoice(voice2D, l.loaded));
             }
+        }
+
+        /// <summary>기기 진단 (adb logcat -s Unity): 대사가 끝나기 전에 멈추거나 가상화되면 로그</summary>
+        IEnumerator WatchVoice(AudioSource a, AudioClip clip)
+        {
+            Debug.Log("[OrpheusAudioCues] 대사 시작 " + clip.name + " (" + clip.length.ToString("F1") + "s, " + clip.loadState + ")");
+            bool warnedVirtual = false;
+            while (a && a.clip == clip && a.isPlaying)
+            {
+                if (a.isVirtual && !warnedVirtual) { warnedVirtual = true; Debug.LogWarning("[OrpheusAudioCues] 대사 가상화(실제 출력 안 됨) " + clip.name + " t=" + a.time.ToString("F1")); }
+                yield return null;
+            }
+            if (a && a.clip == clip && a.time > 0.05f && a.time < clip.length - 0.3f)
+                Debug.LogWarning("[OrpheusAudioCues] 대사가 중간에 멈춤 " + clip.name + " t=" + a.time.ToString("F1") + "/" + clip.length.ToString("F1"));
         }
 
         IEnumerator FollowEurydice(AudioSource a, float seconds)
@@ -325,6 +391,7 @@ namespace OrpheusVR
 
         void OnSubtitleCleared()
         {
+            if (voice2D && voice2D.isPlaying) Debug.Log("[OrpheusAudioCues] 자막 Clear로 대사 정지 " + voice2D.clip.name + " t=" + voice2D.time.ToString("F1"));
             if (voice2D) voice2D.Stop();
             if (voice3D) voice3D.Stop();
         }
@@ -414,7 +481,8 @@ namespace OrpheusVR
             bgmFade = null;
         }
 
-        float BgmLevel => bgmTarget * (VoicePlaying ? 1f - bgmDuckDuringVoice : 1f);
+        float lastVoiceTime = -99f;
+        float BgmLevel => bgmTarget * (Time.time - lastVoiceTime < bgmDuckHold ? 1f - bgmDuckDuringVoice : 1f);
 
         void StopWarningLoops()
         {
@@ -429,9 +497,9 @@ namespace OrpheusVR
             SwapLyreNotes();
             if (!beepChecked)
             {
-                // LookBackWarningFX는 OrpheusFlow.Start에서 붙음. 실제 경고음이 있으면 합성 비프는 끔
+                // LookBackWarningFX는 OrpheusFlow.Start에서 붙음. 삐삐 비프는 심장박동 루프와 함께 유지 (진동과 같은 박자)
                 var warnFx = flow.GetComponent<LookBackWarningFX>();
-                if (warnFx) { beepChecked = true; if (warnBeat) warnFx.beepEnabled = false; }
+                if (warnFx) beepChecked = true;
             }
 
             var judge = flow.judge;
@@ -440,8 +508,13 @@ namespace OrpheusVR
             UpdateWaterSteps();
 
             // 배경음 덕킹 (페이드 중이 아닐 때)
+            if (VoicePlaying) lastVoiceTime = Time.time;
             if (bgmFade == null && bgmCurrent)
-                bgmCurrent.volume = Mathf.MoveTowards(bgmCurrent.volume, BgmLevel, Time.deltaTime * 0.6f);
+            {
+                float level = BgmLevel;
+                float speed = level < bgmCurrent.volume ? bgmDuckDownSpeed : bgmDuckUpSpeed; // 대사엔 빨리 줄이고, 끝나면 천천히 올림
+                bgmCurrent.volume = Mathf.MoveTowards(bgmCurrent.volume, level, Time.deltaTime * speed);
+            }
 
             // 리라 연주 → 정령이 순식간에 조용해짐
             if (flow.lyrePlayed && !wasLyre) PlaySfx("SFX/SFX_11_SpiritVanish", null);
@@ -454,7 +527,7 @@ namespace OrpheusVR
 
             // 구간3 시작: 그녀가 넘어짐 (뒤쪽에서)
             if (flow.stage == OrpheusFlow.Stage.Flood && lastStage != OrpheusFlow.Stage.Flood && !flow.lost)
-                PlaySfx("SFX/SFX_14_Fall", flow.eurydiceFall ? flow.eurydiceFall.position : (Vector3?)null);
+                PlaySfx("SFX/SFX_14_Fall", flow.eurydice ? flow.eurydice.FallPointBehind() : flow.eurydiceFall ? flow.eurydiceFall.position : (Vector3?)null);
 
             // 침수 시작: 낙석, 홍수 배경음 (균열·물소리는 OrpheusFlood가 SFX-15/16/17로 냄)
             if (flow.flooding && !wasFlooding)
