@@ -22,16 +22,27 @@ namespace OrpheusVR
 
         [Header("출구의 흰빛")]
         [Tooltip("출구 몇 m 전부터 흰빛이 눈부시게 차오르는지 (station 기준)")]
-        public float glareDistance = 9f;
-        [Range(0f, 1f)] public float glareMax = 0.45f;
-        public float whiteOutSeconds = 1.6f;
+        public float glareDistance = 7f;
+        [Range(0f, 1f)] public float glareMax = 0.5f;
+        public float whiteOutSeconds = 0.7f;
+        [Tooltip("흰빛 장벽 위치: 출구 조명에서 통로 방향으로 몇 m (동굴 입구 안쪽에 걸리도록)")]
+        public float barrierAhead = 0.5f;
+        [Tooltip("장벽 몇 m 앞에서 흰빛 전환을 시작하는지")]
+        public float triggerDistance = 2.5f;
+
+        [Header("전환 음악")]
+        [Tooltip("Resources/Ending/ending_transition_music (직접 합성한 패드 + 리라 아르페지오)")]
+        public AudioClip transitionMusic;
+        [Range(0f, 1f)] public float musicVolume = 0.75f;
+        public float musicFadeIn = 3f;
+        public float musicFadeOut = 6f;
         public float wakeSeconds = 4f;
 
         [Header("침실")]
         [Tooltip("침실에 들어오고 엔딩 문구까지 최소/최대 시간 (초). 부조판을 4초 바라보면 최소 시간 뒤에 문구가 뜸")]
-        public float lineMinDelay = 16f;
-        public float lineMaxDelay = 38f;
-        public float tabletGazeSeconds = 4f;
+        public float lineMinDelay = 9f;
+        public float lineMaxDelay = 20f;
+        public float tabletGazeSeconds = 2f;
         public float lineHoldSeconds = 7f;
         public float blackOutSeconds = 3f;
 
@@ -81,6 +92,9 @@ namespace OrpheusVR
         Vector3 lostAt; float lostTime;
         OrpheusFlow.Stage prevStage;
         Material portalMat;
+        float triggerStation = -1f;
+        AudioSource music;
+        Coroutine musicFade;
         readonly List<GameObject> hiddenRoots = new List<GameObject>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -136,12 +150,25 @@ namespace OrpheusVR
             }
             prevStage = flow.stage;
 
-            // 출구가 가까워질수록 흰빛이 눈부시게 차오름
-            if (veil && flow.route && flow.stage != OrpheusFlow.Stage.Epilogue && flow.stage != OrpheusFlow.Stage.Finished)
+            // 출구가 가까워질수록 흰빛이 눈부시게 차오르고 음악이 시작됨. 장벽 바로 앞에서 흰빛 전환
+            bool walking = flow.stage != OrpheusFlow.Stage.Epilogue && flow.stage != OrpheusFlow.Stage.Finished && flow.stage != OrpheusFlow.Stage.Waiting && flow.stage != OrpheusFlow.Stage.Intro;
+            if (flow.route && walking)
             {
-                float k = Mathf.InverseLerp(flow.route.exitStart - glareDistance, flow.route.exitStart, flow.station);
-                float a = glareMax * k * k;
-                if (Mathf.Abs(a - veil.Alpha) > 0.003f) veil.Set(Color.white, a);
+                float trigger = triggerStation > 0f ? triggerStation : flow.route.exitStart;
+                float k = Mathf.InverseLerp(trigger - glareDistance, trigger, flow.station);
+                if (veil)
+                {
+                    float a = glareMax * k * k;
+                    if (Mathf.Abs(a - veil.Alpha) > 0.003f) veil.Set(Color.white, a);
+                }
+                if (k > 0f) StartMusic();
+                // 선택을 마치고 하데스 대사가 끝난 뒤에만 (ExitOpen). 그 전에는 출구 앞에 서 있어도 엔딩으로 넘어가지 않음
+                if (flow.ExitOpen && flow.station >= trigger && flow.judge && !flow.stayed)
+                {
+                    flow.stage = OrpheusFlow.Stage.Epilogue; // 동굴 에필로그 대신 새 엔딩
+                    flow.judge.armed = false;
+                    TakeOver(flow);
+                }
             }
         }
 
@@ -149,7 +176,8 @@ namespace OrpheusVR
         /// <summary>출구에 닿았을 때. 새 엔딩을 맡으면 true (기존 동굴 에필로그는 건너뜀)</summary>
         public static bool TakeOver(OrpheusFlow f)
         {
-            if (!Instance || Instance.running) return false;
+            if (!Instance) return false;
+            if (Instance.running) return true; // 이미 흰빛 전환 중 (장벽 앞에서 먼저 시작됨)
             Instance.flow = f;
             Instance.running = true;
             Instance.StartCoroutine(Instance.HomeRoutine());
@@ -172,6 +200,13 @@ namespace OrpheusVR
                 var pts = f.route.points;
                 r.route = new Vector3[pts.Length];
                 for (int i = 0; i < pts.Length; i++) r.route[i] = pts[i].position;
+                var br = f.route.deadEndBranch; // 갈림길(막다른 왼쪽 길)도 실제 기록처럼 넣음
+                if (br != null && br.Length > 0)
+                {
+                    var list = new List<Vector3>();
+                    foreach (var b in br) if (b) list.Add(b.position);
+                    r.deadEnd = list.ToArray();
+                }
                 float t = 0f;
                 for (int i = 1; i < pts.Length; i++)
                 {
@@ -219,6 +254,7 @@ namespace OrpheusVR
             var record = preset ?? Capture();
             player.locomotionEnabled = false;
             if (flow.subtitle) flow.subtitle.Clear();
+            StartMusic();
             if (veil) yield return veil.FadeTo(Color.white, 1f, whiteOutSeconds);
             if (flow.eurydice) flow.eurydice.Hide(0f);
 
@@ -255,6 +291,8 @@ namespace OrpheusVR
             if (record.Brought && !string.IsNullOrEmpty(sleepyMurmur) && flow.subtitle)
             {
                 yield return new WaitForSeconds(5f);
+                // 잠결의 작은 목소리(VO-24)가 음악에 묻히지 않게 잠깐 음악을 낮췄다가 되돌림
+                if (music && music.isPlaying) { FadeMusic(musicVolume * 0.45f, 0.8f); StartCoroutine(RestoreMusicLater(4.5f)); }
                 flow.subtitle.Say("에우리디케", sleepyMurmur, 4f);
             }
 
@@ -290,6 +328,7 @@ namespace OrpheusVR
             // 1) 허공에 뜨는 한 문장 (머리 앞 2m, 세계에 고정)
             Vector3 fwd = player.HeadForwardFlat;
             Vector3 at = home && home.lineAnchor ? home.lineAnchor.position : player.HeadPosition + fwd * 2f + Vector3.down * 0.05f;
+            FadeOutMusic();
             var text = OverlayText("Ending line", line, at, fwd, 0.026f, 4010);
             yield return FadeText(text, 0f, 1f, 2.2f);
             yield return new WaitForSeconds(lineHoldSeconds);
@@ -434,7 +473,11 @@ namespace OrpheusVR
             Vector3 dir = b - a; dir.y = 0f; dir.Normalize();
             // 출구 조명보다 조금 바깥 (station ≈ exitStart + 3m)
             Vector3 mouth = exitLight ? exitLight.transform.position : Vector3.Lerp(a, b, 0.4f);
-            Vector3 p = new Vector3(mouth.x, Mathf.Lerp(a.y, b.y, 0.6f), mouth.z) + dir * 3f;
+            Vector3 p = new Vector3(mouth.x, Mathf.Lerp(a.y, b.y, 0.6f), mouth.z) + dir * barrierAhead;
+            triggerStation = flow.route.Station(p) - triggerDistance;
+            // 동굴 밖 초원·나무(옛 에필로그)는 숨김: 출구 너머는 흰빛뿐
+            foreach (var t in FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                if (t.name == "Epilogue - Return to Daylight") t.gameObject.SetActive(false);
             var portal = GameObject.CreatePrimitive(PrimitiveType.Quad);
             portal.name = "Exit - white light beyond";
             Destroy(portal.GetComponent<Collider>());
@@ -451,6 +494,49 @@ namespace OrpheusVR
                 portalMat.SetColor("_BaseColor", Color.white);
                 mr.sharedMaterial = portalMat;
             }
+        }
+
+        // ── 음악 ───────────────────────────────────────────
+        void StartMusic()
+        {
+            if (music && music.isPlaying) return;
+            if (!transitionMusic) transitionMusic = Resources.Load<AudioClip>("Ending/ending_transition_music");
+            if (!transitionMusic) return;
+            if (!music)
+            {
+                music = gameObject.AddComponent<AudioSource>(); // 사운드스케이프와 별도인 2D 음원
+                music.playOnAwake = false;
+                music.spatialBlend = 0f;
+                music.loop = false;
+                music.priority = 32;
+            }
+            music.clip = transitionMusic;
+            music.volume = 0f;
+            music.Play();
+            FadeMusic(musicVolume, musicFadeIn);
+        }
+
+        void FadeOutMusic() { if (music && music.isPlaying) FadeMusic(0f, musicFadeOut); }
+
+        IEnumerator RestoreMusicLater(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (music && music.isPlaying && musicFade == null) FadeMusic(musicVolume, 2f); // 그새 페이드아웃이 시작됐으면 그대로 둠
+        }
+
+        void FadeMusic(float to, float seconds)
+        {
+            if (musicFade != null) StopCoroutine(musicFade);
+            musicFade = StartCoroutine(MusicFadeRoutine(to, seconds));
+        }
+
+        IEnumerator MusicFadeRoutine(float to, float seconds)
+        {
+            float from = music.volume;
+            for (float t = 0f; t < seconds; t += Time.deltaTime) { music.volume = Mathf.Lerp(from, to, t / seconds); yield return null; }
+            music.volume = to;
+            if (to <= 0f) music.Stop();
+            musicFade = null;
         }
 
         // ── 글자 ───────────────────────────────────────────

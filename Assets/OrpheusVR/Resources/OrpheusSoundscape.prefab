@@ -52,7 +52,8 @@ MonoBehaviour:
   eurydiceStepVolume: 0.7
   eurydicePitch: 1.12
   ambienceClip: {fileID: 8300000, guid: c62e301a2dc964eb1bb890c53459d855, type: 3}
-  bedVolume: 0.5
+  bedVolume: 1
+  bedStartTime: 20
   emitterVolume: 1
   emitterEvery: 1
   emitterSideOffset: 2.2
@@ -64,7 +65,9 @@ MonoBehaviour:
   reverbPreset: 9
   hadesRoomPreset: 10
   floodAmbienceBoost: 1.35
-  lyreDuck: 0.45
+  lyreDuck: 0.25
+  spatialGainDb: 9
+  emitterGainDb: 6
   lyrePerformance: {fileID: 8300000, guid: e5210905502b14d09a97d516b87f4479, type: 3}
   lyreStoneMelody: {fileID: 8300000, guid: 401908d2f34854282b60a34c29c70128, type: 3}
   lyreEnding: {fileID: 8300000, guid: 9732521f5c33a41199dd5d2bd92513cb, type: 3}

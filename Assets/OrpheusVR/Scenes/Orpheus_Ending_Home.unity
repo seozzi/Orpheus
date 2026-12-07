@@ -1425,12 +1425,14 @@ MonoBehaviour:
   dotMaterial: {fileID: 2100000, guid: 83e64780fa4bb4e15b845c527d8a79a7, type: 2}
   eurydiceMaterial: {fileID: 2100000, guid: 56d368ed51be74326b11bfa751999760, type: 2}
   eurydiceIcon: {fileID: 2800000, guid: 46040d769aa7c44099a6394c1d2ef1b3, type: 3}
-  inscriptionColor: {r: 0.2, g: 0.14, b: 0.09, a: 1}
+  captionColor: {r: 0.86, g: 0.72, b: 0.48, a: 1}
   gildedColor: {r: 0.62, g: 0.42, b: 0.12, a: 1}
+  lostColor: {r: 0.55, g: 0.78, b: 0.92, a: 1}
   labelSize: 0.0068
   totalsSize: 0.0085
   totalsY: -0.33
   revealSeconds: 7
+  maxPauseSeconds: 4
 --- !u!4 &259529501
 Transform:
   m_ObjectHideFlags: 0
@@ -8073,7 +8075,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: -1.1466666, y: 1.72, z: 1}
+  m_LocalScale: {x: 1.75, y: 0.59116334, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1523635009}
@@ -9499,8 +9501,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1523635008}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.5150381, y: 0, z: 0, w: 0.8571673}
-  m_LocalPosition: {x: -0.36, y: 0.86, z: 0.05}
+  m_LocalRotation: {x: 0.48763463, y: 0.48763463, z: -0.5120668, w: 0.5120668}
+  m_LocalPosition: {x: -0.38, y: 0.743, z: -0.06}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:

@@ -142,6 +142,67 @@ namespace OrpheusVR.EditorTools
             }
 
             AssetDatabase.SaveAssets();
+            BuildFxAssets();
+        }
+
+        /// <summary>
+        /// 런타임 반응(PropInteractionFX)용: 씬 모델은 정적 배칭이라 못 움직이므로
+        /// 같은 모양의 동적 복제본 프리팹과 반짝이 재질을 Resources/PropFX에 만든다.
+        /// </summary>
+        public static void BuildFxAssets()
+        {
+            const string dir = "Assets/OrpheusVR/Resources/PropFX";
+            if (!AssetDatabase.IsValidFolder("Assets/OrpheusVR/Resources")) AssetDatabase.CreateFolder("Assets/OrpheusVR", "Resources");
+            if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder("Assets/OrpheusVR/Resources", "PropFX");
+
+            foreach (var (fbx, name) in new[] { (LyreFbx, "LyreFX"), (HourglassFbx, "HourglassFX") })
+            {
+                var model = Load<GameObject>(fbx);
+                if (!model) continue;
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(model);
+                ApplyMaterials(go, fbx);
+                foreach (var t in go.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0);
+                PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                PrefabUtility.SaveAsPrefabAsset(go, dir + "/" + name + ".prefab");
+                Object.DestroyImmediate(go);
+            }
+
+            // 부드러운 점 텍스처(64px) + 가산 파티클 재질
+            string texPath = dir + "/T_PropFX_SoftDot.png";
+            if (!File.Exists(texPath))
+            {
+                const int S = 64;
+                var t = new Texture2D(S, S, TextureFormat.RGBA32, false);
+                for (int y = 0; y < S; y++)
+                    for (int x = 0; x < S; x++)
+                    {
+                        float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(S / 2f, S / 2f)) / (S / 2f);
+                        float a = Mathf.Clamp01(1f - d); a *= a;
+                        t.SetPixel(x, y, new Color(1, 1, 1, a));
+                    }
+                t.Apply();
+                File.WriteAllBytes(texPath, t.EncodeToPNG());
+                Object.DestroyImmediate(t);
+                AssetDatabase.ImportAsset(texPath);
+                var ti = (TextureImporter)AssetImporter.GetAtPath(texPath);
+                ti.alphaIsTransparency = true; ti.mipmapEnabled = true; ti.wrapMode = TextureWrapMode.Clamp; ti.maxTextureSize = 64;
+                ti.SaveAndReimport();
+            }
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            var spark = Mat(dir + "/M_PropFX_Spark.mat", sh);
+            spark.SetTexture("_BaseMap", Load<Texture2D>(texPath));
+            spark.SetColor("_BaseColor", new Color(1.4f, 1.25f, 1f, 1f));
+            spark.SetFloat("_Surface", 1f);
+            spark.SetFloat("_Blend", 2f); // Additive
+            spark.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            spark.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            spark.SetFloat("_ZWrite", 0f);
+            spark.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            spark.EnableKeyword("_BLENDMODE_ADD");
+            spark.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            spark.SetOverrideTag("RenderType", "Transparent");
+            EditorUtility.SetDirty(spark);
+            AssetDatabase.SaveAssets();
         }
 
         /// <summary>모델 바닥이 받침대 윗면 바로 위에 오도록 올린다(파묻힘 방지).</summary>

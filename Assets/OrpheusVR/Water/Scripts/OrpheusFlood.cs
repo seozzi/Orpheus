@@ -52,7 +52,8 @@ namespace OrpheusVR
             new Crack { z = 74f, height = 0f, side = 0, power = 0.9f, delay = 1.6f },
         };
         public float jetSpeed = 5.2f;
-        public int jetRate = 300;
+        [Tooltip("본체에서 떨어져 나오는 물방울 입자 수 (초당, power 1 기준)")]
+        public int jetRate = 170;
 
         [Header("떨어지는 돌")]
         public int rocksAtCrack = 10;
@@ -82,17 +83,26 @@ namespace OrpheusVR
         {
             public Crack c;
             public Vector3 origin, dir;
-            public ParticleSystem stream, splash, mist, burst;
+            public ParticleSystem stream, splash, mist, burst, ripples, boil;
             public AudioSource sound;
             public Vector3 impact;
             public float rate; // 0~1 현재 세기
             public bool started;
+            // 물줄기 본체: 포물선을 따라가는 튜브 메시 (안쪽 물기둥 + 바깥 물보라 껍질)
+            public Mesh mesh;
+            public Renderer coreRenderer, sheathRenderer;
+            public Material coreMat, sheathMat;
+            public Vector3[] verts, normals;
+            public Color[] colors;
+            public Vector2[] uvs;
+            public float startTime, lastLevel = -999f, lastScale = -1f;
         }
 
         readonly List<Jet> jets = new List<Jet>();
         readonly List<Light> lights = new List<Light>();
         readonly List<float> lightBase = new List<float>();
-        Material waterMat, sprayMat, rockMat;
+        Material waterMat, sprayMat, rockMat, ringMat, softMat, dropMat;
+        Texture2D noiseTex;
         GameObject surface;
         Renderer originalRenderer;
         ParticleSystem rocks, rockSplash, feetSplash;
@@ -100,7 +110,7 @@ namespace OrpheusVR
         AudioLowPassFilter rushFilter, listenerFilter;
         readonly List<AudioSource> oneShots = new List<AudioSource>();
         int oneShotIndex;
-        AudioClip rushClip, crackClip, splashClip;
+        AudioClip rushClip, spoutClip, crackClip, splashClip;
 
         float t0, startLevel, surgeLevel, maxLevel, drainFrom, drainStart, waterBase;
         float turbulence, foam, standEye = 1.6f, nextRumble, nextRock, nextStep, nextHand;
@@ -140,7 +150,11 @@ namespace OrpheusVR
             if (!wm || !sm) { Debug.LogWarning("[OrpheusFlood] Resources 머티리얼이 없어 물 효과를 끔"); enabled = false; return; }
             waterMat = new Material(wm);
             sprayMat = sm;
-            waterMat.SetTexture("_NoiseTex", MakeNoiseTexture(256));
+            noiseTex = MakeNoiseTexture(256);
+            waterMat.SetTexture("_NoiseTex", noiseTex);
+            ringMat = new Material(sprayMat) { name = "Flood ripple ring" }; ringMat.SetFloat("_Ring", 1f);
+            softMat = new Material(sprayMat) { name = "Flood soft" }; softMat.SetFloat("_Soft", 1f);
+            dropMat = new Material(sprayMat) { name = "Flood droplet" }; dropMat.SetFloat("_Drop", 1f); dropMat.SetFloat("_Boost", 1.15f);
             waterMat.SetVector("_Bounds", new Vector4(boundsMin.x, boundsMin.y, boundsMax.x, boundsMax.y));
 
             waterBase = flow.water.position.y;
@@ -151,7 +165,10 @@ namespace OrpheusVR
             BuildRocks();
             feetSplash = MakeSplash(transform, "Feet splash", 0.6f, 40);
             CollectLights();
+            // 물줄기(파티클 24개·메시·머티리얼)를 균열 순간이 아니라 시작할 때 미리 만들어 둠 (침수 시작 끊김 방지)
+            BuildJets();
             surface.SetActive(false);
+            StartCoroutine(WarmupShaders());
             Debug.Log("[OrpheusFlood] 준비: 물줄기 " + cracks.Length + "곳, 조명 " + lights.Count + "개");
         }
 
@@ -219,7 +236,6 @@ namespace OrpheusVR
             surface.SetActive(true);
             if (!fogSaved) { fogColorBase = RenderSettings.fogColor; fogSaved = true; }
 
-            BuildJets();
             // 균열: 굉음 + 강한 진동 + 조명 깜빡 + 돌·먼지
             if (jets.Count > 0) PlayAt(crackClip, jets[0].origin, crackVolume, 0.95f, 1f);
             PlayAt(crackClip, flow.player ? flow.player.HeadPosition : jets[0].origin, crackVolume * 0.45f, 0.8f, 0f);
@@ -322,6 +338,8 @@ namespace OrpheusVR
                 foreach (var j in jets)
                 {
                     if (j.stream) j.stream.Stop(); if (j.splash) j.splash.Stop(); if (j.mist) j.mist.Stop();
+                    if (j.ripples) j.ripples.Stop(); if (j.boil) j.boil.Stop();
+                    if (j.coreRenderer) j.coreRenderer.enabled = j.sheathRenderer.enabled = false;
                     if (j.sound) j.sound.Stop();
                 }
                 if (rushBed) rushBed.Stop();
@@ -330,6 +348,55 @@ namespace OrpheusVR
                 surface.SetActive(false);
                 Vector3 wp = flow.water.position; wp.y = waterBase; flow.water.position = wp;
             }
+        }
+
+        // ── 셰이더 미리 데우기 ────────────────────────────────
+        // 퀘스트(Vulkan)는 어떤 셰이더·머티리얼 조합이 처음 화면에 그려질 때 파이프라인을 만드느라 프레임이 멈춤.
+        // 시작 직후 눈앞에 0.1mm 크기로 한 번씩 그려서 미리 만들어 둠 (보이지 않음).
+        System.Collections.IEnumerator WarmupShaders()
+        {
+            yield return null; yield return null;
+            var cam = Camera.main;
+            if (!cam) yield break;
+            var holder = new GameObject("Flood shader warmup");
+            holder.transform.SetParent(cam.transform, false);
+            holder.transform.localPosition = new Vector3(0f, 0f, 1.5f);
+            holder.transform.localScale = Vector3.one * 1e-4f;
+            var sf = surface ? surface.GetComponent<MeshFilter>() : null;
+            if (sf) AddWarm(holder.transform, sf.sharedMesh, waterMat);
+            if (jets.Count > 0) AddWarm(holder.transform, jets[0].mesh, jets[0].coreMat);
+
+            var systems = new List<ParticleSystem> { rocks, rockSplash, feetSplash };
+            if (jets.Count > 0) { var j = jets[0]; systems.AddRange(new[] { j.stream, j.burst, j.splash, j.mist, j.ripples, j.boil }); }
+            Vector3 p = cam.transform.position + cam.transform.forward * 1.5f;
+            for (int f = 0; f < 3; f++)
+            {
+                foreach (var ps in systems)
+                {
+                    if (!ps) continue;
+                    var ep = new ParticleSystem.EmitParams { position = p, velocity = Vector3.zero, startSize = 1e-4f, startLifetime = 0.15f, applyShapeToPosition = false };
+                    if (ps.main.startSize3D) ep.startSize3D = Vector3.one * 1e-4f;
+                    ps.Emit(ep, 1);
+                }
+                yield return null;
+            }
+            Destroy(holder);
+            yield return new WaitForSeconds(0.2f);
+            foreach (var ps in systems) if (ps && phase == Phase.Idle) ps.Clear();
+        }
+
+        static void AddWarm(Transform parent, Mesh mesh, Material mat)
+        {
+            if (!mesh || !mat) return;
+            var go = new GameObject("warm " + mat.name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.BlendProbesAndSkybox;
         }
 
         // ── 물줄기 ───────────────────────────────────────────
@@ -363,10 +430,13 @@ namespace OrpheusVR
                 j.stream = MakeStream(root, c.side == 0, c.power);
                 j.burst = MakeBurst(root);
                 var sp = new GameObject("Impact").transform; sp.SetParent(transform, false);
-                j.splash = MakeSplash(sp, "Splash", c.power, 70);
+                j.splash = MakeSplash(sp, "Splash", c.power, 130);
                 j.mist = MakeMist(sp, c.power);
-                j.sound = MakeSource(root.gameObject, rushClip, true, 1f, 1.5f, 16f);
-                j.sound.pitch = 1.15f + jets.Count * 0.07f;
+                j.ripples = MakeRipples(sp, c.power);
+                j.boil = MakeFoamBoil(sp, c.power);
+                BuildCore(j, jets.Count);
+                j.sound = MakeSource(root.gameObject, spoutClip ? spoutClip : rushClip, true, 1f, 1.5f, 16f);
+                j.sound.pitch = (spoutClip ? 1f : 1.15f) + jets.Count * 0.07f;
                 jets.Add(j);
             }
         }
@@ -375,7 +445,9 @@ namespace OrpheusVR
         {
             j.started = true;
             j.rate = 0.3f;
-            j.stream.Play(); j.splash.Play(); j.mist.Play();
+            j.stream.Play(); j.splash.Play(); j.mist.Play(); j.ripples.Play(); j.boil.Play();
+            j.startTime = Time.time;
+            j.coreRenderer.enabled = j.sheathRenderer.enabled = true;
             j.burst.Emit(40);
             j.sound.volume = 0f; j.sound.Play();
             PlayAt(crackClip, j.origin, crackVolume * 0.5f, 1.15f, 1f);
@@ -398,8 +470,18 @@ namespace OrpheusVR
 
                 if (!j.started) { SetImpact(i, Vector4.zero); continue; }
                 var em = j.stream.emission; em.rateOverTime = jetRate * j.c.power * j.rate;
-                var se = j.splash.emission; se.rateOverTime = 60f * j.c.power * j.rate;
+                var se = j.splash.emission; se.rateOverTime = 110f * j.c.power * j.rate;
                 var me = j.mist.emission; me.rateOverTime = 5f * j.c.power * j.rate;
+                var re = j.ripples.emission; re.rateOverTime = 2.6f * j.c.power * j.rate;
+                var be = j.boil.emission; be.rateOverTime = 7f * j.c.power * j.rate;
+                // 본체: 세기에 따라 굵기·불투명도, 터질 때 균열에서 수면까지 뻗어 나감
+                float scale = Mathf.Lerp(0.35f, 1f, Mathf.Sqrt(j.rate));
+                if (Mathf.Abs(level - j.lastLevel) > 0.01f || Mathf.Abs(scale - j.lastScale) > 0.03f) UpdateCoreMesh(j, v, tHit, g, scale);
+                float reveal = Mathf.Clamp01((Time.time - j.startTime) / 0.45f) * 1.2f;
+                j.coreMat.SetFloat("_Intensity", Mathf.Clamp01(j.rate * 1.15f));
+                j.coreMat.SetFloat("_Reveal", reveal);
+                j.sheathMat.SetFloat("_Intensity", Mathf.Clamp01(j.rate) * 0.5f);
+                j.sheathMat.SetFloat("_Reveal", reveal);
                 j.sound.volume = Mathf.MoveTowards(j.sound.volume, jetVolume * j.rate, dt * 2f);
                 SetImpact(i, new Vector4(j.impact.x, j.impact.y, j.impact.z, (1.6f + 1.4f * j.c.power) * j.rate));
             }
@@ -642,25 +724,26 @@ namespace OrpheusVR
 
         ParticleSystem MakeStream(Transform root, bool ceiling, float power)
         {
-            var ps = NewSystem(root, "Stream", Mathf.RoundToInt(450 * power));
+            var ps = NewSystem(root, "Droplets", Mathf.RoundToInt(200 * power));
             var main = ps.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 1.5f);
             float sp = jetSpeed * power * (ceiling ? 0.25f : 1f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(sp * 0.85f, sp * 1.1f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.16f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(sp * 0.75f, sp * 1.15f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.005f, 0.026f);
             main.gravityModifier = 1f;
-            main.startColor = Grad(new Color(0.8f, 0.95f, 1f, 0.45f), new Color(0.5f, 0.8f, 0.85f, 0.3f));
+            main.startColor = Grad(new Color(0.9f, 0.98f, 1f, 0.9f), new Color(0.55f, 0.88f, 0.95f, 0.65f));
             var sh = ps.shape; sh.enabled = true;
             sh.shapeType = ParticleSystemShapeType.Cone;
-            sh.angle = ceiling ? 4f : 7f; sh.radius = ceiling ? 0.55f : 0.22f;
+            sh.angle = ceiling ? 6f : 13f; sh.radius = ceiling ? 0.5f : 0.18f;
             DieOnWater(ps);
-            var sol = ps.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.8f, 1f, 1.8f));
-            var col = ps.colorOverLifetime; col.enabled = true; col.color = FadeGradient(0.05f, 0.75f, 1f);
-            var noise = ps.noise; noise.enabled = true; noise.strength = 0.35f; noise.frequency = 1.2f; noise.quality = ParticleSystemNoiseQuality.Low;
+            var sol = ps.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.8f, 1f, 1.4f));
+            var col = ps.colorOverLifetime; col.enabled = true; col.color = FadeGradient(0.08f, 0.8f, 1f);
+            var noise = ps.noise; noise.enabled = true; noise.strength = 0.5f; noise.frequency = 1.2f; noise.quality = ParticleSystemNoiseQuality.Low;
             var r = ps.GetComponent<ParticleSystemRenderer>();
             r.renderMode = ParticleSystemRenderMode.Stretch;
-            r.velocityScale = 0.07f; r.lengthScale = 1.4f;
-            r.maxParticleSize = 0.6f;
+            r.velocityScale = 0.045f; r.lengthScale = 1.2f;
+            r.maxParticleSize = 0.2f;
+            r.sharedMaterial = dropMat;
             return ps;
         }
 
@@ -687,15 +770,16 @@ namespace OrpheusVR
             var ps = NewSystem(parent, name, max);
             var main = ps.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.8f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 3.4f * Mathf.Max(0.6f, power));
-            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.2f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 4f * Mathf.Max(0.6f, power));
+            main.startSize = new ParticleSystem.MinMaxCurve(0.005f, 0.03f);
             main.gravityModifier = 1f;
-            main.startColor = Grad(new Color(0.85f, 0.98f, 1f, 0.75f), new Color(0.5f, 0.85f, 0.9f, 0.6f));
+            main.startColor = Grad(new Color(0.92f, 0.99f, 1f, 0.95f), new Color(0.6f, 0.9f, 0.96f, 0.7f));
             var sh = ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 28f; sh.radius = 0.35f;
             sh.rotation = new Vector3(-90f, 0f, 0f);
             var col = ps.colorOverLifetime; col.enabled = true; col.color = FadeGradient(0.02f, 0.6f, 1f);
             var r = ps.GetComponent<ParticleSystemRenderer>();
-            r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.05f; r.lengthScale = 1.2f;
+            r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.04f; r.lengthScale = 1.1f;
+            if (dropMat) r.sharedMaterial = dropMat;
             return ps;
         }
 
@@ -712,9 +796,140 @@ namespace OrpheusVR
             var sh = ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = 0.6f;
             var col = ps.colorOverLifetime; col.enabled = true; col.color = FadeGradient(0.2f, 0.6f, 1f);
             var sol = ps.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.7f, 1f, 1.5f));
-            var mat = new Material(sprayMat); mat.SetFloat("_Soft", 1f);
-            ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = mat;
+            ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = softMat;
             return ps;
+        }
+
+        // 낙하점에서 수면으로 퍼지는 물결 고리 (수평 빌보드)
+        ParticleSystem MakeRipples(Transform parent, float power)
+        {
+            var ps = NewSystem(parent, "Ripples", 14);
+            var main = ps.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 1.6f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.5f, 0.8f * power);
+            main.startColor = Grad(new Color(0.8f, 0.96f, 1f, 0.5f), new Color(0.5f, 0.85f, 0.9f, 0.35f));
+            var sh = ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = 0.35f; sh.rotation = new Vector3(90f, 0f, 0f);
+            var sol = ps.sizeOverLifetime; sol.enabled = true;
+            sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.5f, 0f, 6f), new Keyframe(1f, 4.2f, 1.5f, 0f)));
+            var col = ps.colorOverLifetime; col.enabled = true; col.color = FadeGradient(0.06f, 0.35f, 1f);
+            var r = ps.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+            r.sharedMaterial = ringMat;
+            r.maxParticleSize = 5f;
+            return ps;
+        }
+
+        // 낙하점의 하얗게 끓는 거품 (수평 빌보드)
+        ParticleSystem MakeFoamBoil(Transform parent, float power)
+        {
+            var ps = NewSystem(parent, "Foam boil", 16);
+            var main = ps.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.3f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.1f, 0.4f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.7f, 1.5f * power);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = Grad(new Color(0.9f, 0.98f, 1f, 0.38f), new Color(0.65f, 0.9f, 0.95f, 0.25f));
+            var sh = ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = 0.4f; sh.rotation = new Vector3(90f, 0f, 0f);
+            var sol = ps.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 1.5f));
+            var col = ps.colorOverLifetime; col.enabled = true; col.color = FadeGradient(0.1f, 0.5f, 1f);
+            var r = ps.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+            r.sharedMaterial = softMat;
+            r.maxParticleSize = 3f;
+            return ps;
+        }
+
+        // ── 물줄기 본체 (튜브 메시) ───────────────────────────
+        const int CoreSides = 10, CoreSegments = 22;
+
+        void BuildCore(Jet j, int index)
+        {
+            int ring = CoreSides + 1, count = ring * (CoreSegments + 1);
+            j.verts = new Vector3[count]; j.normals = new Vector3[count]; j.colors = new Color[count]; j.uvs = new Vector2[count];
+            var tris = new int[CoreSides * CoreSegments * 6];
+            int k = 0;
+            for (int s = 0; s < CoreSegments; s++)
+                for (int q = 0; q < CoreSides; q++)
+                {
+                    int a = s * ring + q, b = a + 1, c = a + ring, d = c + 1;
+                    tris[k++] = a; tris[k++] = c; tris[k++] = b;
+                    tris[k++] = b; tris[k++] = c; tris[k++] = d;
+                }
+            j.mesh = new Mesh { name = "Flood jet core " + index };
+            j.mesh.MarkDynamic();
+            j.mesh.vertices = j.verts; j.mesh.normals = j.normals; j.mesh.colors = j.colors; j.mesh.uv = j.uvs;
+            j.mesh.triangles = tris;
+
+            float speed = jetSpeed * j.c.power * (j.c.side == 0 ? 0.25f : 1f);
+            j.coreMat = new Material(sprayMat) { name = "Flood jet core" };
+            j.coreMat.EnableKeyword("FLOOD_STREAM");
+            j.coreMat.SetTexture("_NoiseTex", noiseTex);
+            j.coreMat.SetFloat("_Seed", index * 0.37f);
+            j.coreMat.SetFloat("_Speed", Mathf.Max(3f, speed * 0.9f));
+            j.coreMat.SetFloat("_Expand", 0f);
+            j.coreMat.SetFloat("_Boost", 0.9f);
+            j.sheathMat = new Material(j.coreMat) { name = "Flood jet sheath" };
+            j.sheathMat.SetFloat("_Expand", 0.1f * j.c.power);
+            j.sheathMat.SetFloat("_Speed", Mathf.Max(3f, speed * 1.2f));
+            j.sheathMat.SetFloat("_Boost", 0.65f);
+            j.sheathMat.SetFloat("_Seed", index * 0.37f + 0.5f);
+
+            j.coreRenderer = MakeCoreRenderer("Jet core " + index, j.mesh, j.coreMat);
+            j.sheathRenderer = MakeCoreRenderer("Jet sheath " + index, j.mesh, j.sheathMat);
+        }
+
+        Renderer MakeCoreRenderer(string name, Mesh mesh, Material mat)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false); // 정점은 월드 좌표 (부모는 원점·단위 변환)
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            mr.enabled = false;
+            return mr;
+        }
+
+        void UpdateCoreMesh(Jet j, Vector3 v, float tHit, float g, float scale)
+        {
+            j.lastLevel = level; j.lastScale = scale;
+            bool ceiling = j.c.side == 0;
+            float r0 = (ceiling ? 0.08f : 0.05f) * j.c.power, r1 = (ceiling ? 0.26f : 0.34f) * j.c.power;
+            // 벽에서 나오는 물은 옆으로 넓은 물살(타원), 천장은 둥근 기둥
+            float wide = ceiling ? 1f : 1.4f, flat = ceiling ? 1f : 0.7f;
+            int ring = CoreSides + 1;
+            Vector3 prev = j.origin;
+            float len = 0f;
+            for (int s = 0; s <= CoreSegments; s++)
+            {
+                float u = s / (float)CoreSegments, t = u * Mathf.Max(tHit, 0.05f);
+                Vector3 p = j.origin + v * t + Vector3.down * (0.5f * g * t * t);
+                Vector3 T = (v + Vector3.down * (g * t)).normalized;
+                if (s > 0) len += Vector3.Distance(p, prev);
+                prev = p;
+                Vector3 side = Vector3.Cross(T, Vector3.up);
+                if (side.sqrMagnitude < 1e-3f) side = Vector3.Cross(T, Vector3.forward);
+                side.Normalize();
+                Vector3 nrm = Vector3.Cross(side, T).normalized;
+                float r = Mathf.Lerp(r0, r1, Mathf.Sqrt(u)) * scale;
+                float alpha = Mathf.SmoothStep(0f, 1f, len / 0.9f) * Mathf.Lerp(1f, 0.7f, Mathf.SmoothStep(0.85f, 1f, u));
+                for (int q = 0; q <= CoreSides; q++)
+                {
+                    float ang = q / (float)CoreSides * Mathf.PI * 2f;
+                    float cs = Mathf.Cos(ang), sn = Mathf.Sin(ang);
+                    int i = s * ring + q;
+                    j.verts[i] = p + (side * (cs * wide) + nrm * (sn * flat)) * r;
+                    j.normals[i] = (side * (cs / wide) + nrm * (sn / flat)).normalized;
+                    j.uvs[i] = new Vector2(q / (float)CoreSides, len);
+                    j.colors[i] = new Color(1f, u, 1f, alpha);
+                }
+            }
+            j.mesh.vertices = j.verts; j.mesh.normals = j.normals; j.mesh.uv = j.uvs; j.mesh.colors = j.colors;
+            j.mesh.RecalculateBounds();
         }
 
         void BuildRocks()
@@ -761,11 +976,14 @@ namespace OrpheusVR
             return m;
         }
 
-        // ── 소리 (실행 시 합성) ───────────────────────────────
+        // ── 소리 (녹음이 Resources/Audio에 있으면 그것을, 없으면 실행 시 합성) ──────────
         void BuildAudio()
         {
-            rushClip = SynthRush();
-            crackClip = SynthCrack();
+            rushClip = Resources.Load<AudioClip>("Audio/SFX/Water/SFX_16_WaterRush_Loop"); // SFX-16 물 콸콸 배경
+            if (!rushClip) rushClip = SynthRush();
+            spoutClip = Resources.Load<AudioClip>("Audio/SFX/Water/SFX_17_WaterSpout_Loop"); // SFX-17 물 유입 위치음
+            crackClip = Resources.Load<AudioClip>("Audio/SFX/SFX_15_WallCrack"); // SFX-15 벽 균열
+            if (!crackClip) crackClip = SynthCrack();
             splashClip = SynthSplash();
             rushBed = MakeSource(gameObject, rushClip, true, 0f, 1f, 20f);
             rushBed.spatialBlend = 0f;

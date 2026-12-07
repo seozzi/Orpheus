@@ -28,6 +28,13 @@ namespace OrpheusVR
         public bool practice;
         public Vector3 practiceForward = Vector3.forward;
 
+        /// <summary>값이 있으면 경로 접선 대신 이 방향을 정면으로 씀 (예: 낙석 후 뒷걸음질 중엔 무너진 쪽이 정면)</summary>
+        [NonSerialized] public Vector3? forwardOverride;
+        /// <summary>켜져 있으면 판정 잠시 멈춤 (예: 갈림길로 돌아와 옆길로 몸을 돌리는 중)</summary>
+        [NonSerialized] public bool suspended;
+        /// <summary>값이 있으면 이 방향도 정면으로 인정 (둘 중 가까운 쪽과의 각도로 판정). 예: 갈림길에서 무너진 쪽과 나갈 옆길 둘 다 정면</summary>
+        [NonSerialized] public Vector3? altForward;
+
         public float Angle { get; private set; }
         /// <summary>0 = 경고 없음, 0~1 = 경고 강도 (warnAngle에서 0, 180도에서 1)</summary>
         public float Warning01 { get; private set; }
@@ -39,19 +46,31 @@ namespace OrpheusVR
         public event Action WarningStarted;
         public event Action Confirmed;
 
-        float hold;
+        float hold, graceUntil;
         bool wasWarning;
+
+        /// <summary>유예 중 (재정렬 직후): 경고·확정 없음</summary>
+        public bool InGrace => Time.time < graceUntil;
+
+        /// <summary>기준 방향을 다시 잡은 직후 호출. 누적된 유지 시간을 지우고 graceSeconds 동안 판정하지 않음</summary>
+        public void Recalibrate(float graceSeconds)
+        {
+            graceUntil = Time.time + Mathf.Max(0f, graceSeconds);
+            ClearState();
+        }
 
         void Update()
         {
-            if (!armed || !player)
+            if (!armed || !player || InGrace || suspended)
             {
                 ClearState();
                 return;
             }
-            Vector3 forward = practice || route == null || !route.IsValid ? practiceForward : route.Tangent(player.FeetPosition);
+            Vector3 forward = forwardOverride.HasValue ? forwardOverride.Value
+                : practice || route == null || !route.IsValid ? practiceForward : route.Tangent(player.FeetPosition);
             forward.y = 0f;
             Angle = Vector3.Angle(forward, player.HeadForwardFlat);
+            if (altForward.HasValue) Angle = Mathf.Min(Angle, Vector3.Angle(altForward.Value, player.HeadForwardFlat));
             Warning01 = Angle < warnAngle ? 0f : Mathf.Max(0.05f, Mathf.InverseLerp(warnAngle, 180f, Angle));
 
             if (IsWarning && !wasWarning) { WarningCount++; WarningStarted?.Invoke(); }

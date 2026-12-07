@@ -32,7 +32,23 @@ namespace OrpheusVR
         readonly List<Vector3> trail = new List<Vector3>();
         Coroutine routine;
 
-        void Start() => Hide(0f);
+        [Tooltip("에우리디케 대사 자막 (비우면 찾음). 그녀가 시야 안에 있을 때만 머리 위에 뜨고, 등 뒤면 정면")]
+        public OrpheusSubtitle subtitle;
+        public string speakerName = "에우리디케";
+
+        void Start()
+        {
+            Hide(0f);
+            if (!subtitle) subtitle = FindFirstObjectByType<OrpheusSubtitle>();
+            if (subtitle) subtitle.SetSpeakerAnchor(speakerName, SpeakerTop);
+        }
+
+        Vector3? SpeakerTop()
+        {
+            if (!actor || !actor.IsVisible) return null;
+            float h = actor.CurrentPose == EurydiceHologramActor.Pose.Fallen ? actor.fallenHeight : actor.standingHeight;
+            return actor.transform.position + Vector3.up * h;
+        }
 
         void Update()
         {
@@ -137,6 +153,35 @@ namespace OrpheusVR
             actor.Fade(true, fadeSeconds);
         }
 
+        /// <summary>
+        /// 넘어질 자리: 항상 플레이어 등 뒤(진행 방향 반대). 따라오던 자리가 이미 등 뒤면 그 자리, 아니면 등 뒤 followDistance 지점.
+        /// 시선이 아니라 길의 진행 방향 기준이라, 플레이어가 어디를 보든 눈앞에 나타나지 않음
+        /// </summary>
+        public Vector3 FallPointBehind()
+        {
+            if (!player) return actor ? actor.transform.position : Vector3.zero;
+            Vector3 feet = player.FeetPosition;
+            Vector3 ahead = route && route.IsValid ? route.Tangent(feet) : player.HeadForwardFlat;
+            ahead.y = 0f;
+            ahead = ahead.sqrMagnitude > 1e-4f ? ahead.normalized : Vector3.forward;
+            if (actor && actor.IsVisible)
+            {
+                Vector3 cur = actor.transform.position - feet; cur.y = 0f;
+                if (Vector3.Dot(cur, ahead) < -0.5f && cur.magnitude < followDistance * 1.6f) return actor.transform.position;
+            }
+            Vector3 p = feet - ahead * followDistance;
+            if (actor) p.y = actor.transform.position.y;
+            return p;
+        }
+
+        /// <summary>플레이어 등 뒤에서 넘어짐 (S2-3: 목소리만 들리고 앞에는 보이지 않음)</summary>
+        public void FallBehind()
+        {
+            if (!actor) return;
+            Following = false;
+            Run(FallRoutine(FallPointBehind()));
+        }
+
         /// <summary>넘어짐 (S2-3). at이 없으면 현재 위치에서</summary>
         public void Fall(Transform at)
         {
@@ -147,6 +192,23 @@ namespace OrpheusVR
 
         IEnumerator FallRoutine(Vector3 p)
         {
+            if (actor.video && actor.video.HasFall)
+            {
+                // 영상: 넘어질 자리에 선 채로 나타나(멀면 짧게 디졸브) 그 자리에서 넘어지는 동작 재생
+                Vector3 d = p - actor.transform.position; d.y = 0f;
+                if (d.sqrMagnitude > 0.04f)
+                {
+                    actor.Fade(false, 0.2f);
+                    yield return new WaitForSeconds(0.22f);
+                    actor.SetFeet(p);
+                    actor.SetPose(EurydiceHologramActor.Pose.Standing);
+                    actor.Fade(true, 0.25f);
+                    yield return new WaitForSeconds(0.25f);
+                }
+                actor.PlayFall();
+                routine = null;
+                yield break;
+            }
             actor.Fade(false, 0.22f);
             yield return new WaitForSeconds(0.25f);
             actor.SetFeet(p);
@@ -175,8 +237,16 @@ namespace OrpheusVR
         {
             if (!actor) return;
             Following = false;
-            Run(null);
-            actor.Fade(false, seconds);
+            float clip = actor.PlayDisappear(); // 영상: 놀라 가슴에 손을 얹은 뒤 디졸브
+            if (clip > 0f) Run(VanishAfter(clip));
+            else { Run(null); actor.Fade(false, seconds); }
+        }
+
+        IEnumerator VanishAfter(float clipSeconds)
+        {
+            yield return new WaitForSeconds(clipSeconds); // 놀라 가슴에 손을 얹는 동작까지 (영상은 옅어지기 직전에서 끝, 마지막 프레임 유지)
+            actor.Fade(false, 0.9f);                      // 흩어지듯 사라짐은 셰이더 디졸브로
+            routine = null;
         }
 
         /// <summary>특정 위치에 바로 세우기 (엔딩 연출). ghost면 흐린 영혼</summary>

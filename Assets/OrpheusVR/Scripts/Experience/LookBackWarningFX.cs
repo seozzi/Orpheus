@@ -5,7 +5,8 @@ namespace OrpheusVR
     /// <summary>
     /// 뒤돌아봄 경고 연출. 문구 대신
     ///  ① 화면 가장자리가 붉게 물듦 (많이 돌수록 진하고 안쪽까지)
-    ///  ② 경고음이 반복되며 점점 빨라짐 (확정 카운트다운 중엔 더 빠르게)
+    ///  ② 삐삐삐 경고음이 반복되며 점점 빨라짐 (확정 카운트다운 중엔 더 빠르게)
+    ///  ③ 비프마다 양손 컨트롤러가 짧게 진동 (소리와 같은 박자, 돌수록 세짐)
     /// 비네트는 카메라 앞 쿼드 + 가벼운 셰이더라 포스트 프로세싱 없이 Quest에서 동작.
     /// 경고음은 코드로 만든 짧은 사인파라 별도 오디오 에셋이 필요 없음.
     /// </summary>
@@ -25,13 +26,25 @@ namespace OrpheusVR
 
         [Header("경고음")]
         public float beepFrequency = 880f;
-        [Range(0f, 1f)] public float beepVolume = 0.45f;
+        [Tooltip("약 -20 LUFS (효과음 기준 -18~-23). 심장박동 루프와 함께 들림")]
+        [Range(0f, 1f)] public float beepVolume = 0.22f;
         [Tooltip("경고 시작(약할 때) 간격 (초)")]
         public float slowInterval = 0.75f;
         [Tooltip("후방에 가까울 때 간격 (초)")]
         public float fastInterval = 0.22f;
         [Tooltip("확정 카운트다운(120° 이상) 막바지 간격 (초)")]
         public float holdInterval = 0.08f;
+        [Tooltip("합성 비프 경고음 (녹음된 SFX-01 심장박동·드론 위에 함께 재생)")]
+        public bool beepEnabled = true;
+
+        [Header("진동 (비프와 같은 박자)")]
+        public bool hapticEnabled = true;
+        [Tooltip("경고 시작(약할 때) 진동 세기")]
+        [Range(0f, 1f)] public float hapticMin = 0.3f;
+        [Tooltip("후방·확정 카운트다운 막바지 진동 세기")]
+        [Range(0f, 1f)] public float hapticMax = 0.9f;
+        [Tooltip("한 번 진동 길이 (초). 비프 간격보다 짧게")]
+        public float hapticPulse = 0.07f;
 
         static readonly int IntensityId = Shader.PropertyToID("_Intensity");
 
@@ -104,12 +117,17 @@ namespace OrpheusVR
                 }
             }
 
-            // 경고음: 돌수록, 그리고 확정 카운트다운이 진행될수록 간격이 짧아짐
-            if (!active) { nextBeep = 0f; return; }
+            // 경고음 + 진동: 돌수록, 그리고 확정 카운트다운이 진행될수록 간격이 짧아짐
+            if (!active || (!beepEnabled && !hapticEnabled)) { nextBeep = 0f; return; }
             if (Time.time >= nextBeep)
             {
-                source.pitch = Mathf.Lerp(1f, 1.35f, Mathf.Max(w, hold));
-                source.PlayOneShot(beep, Mathf.Lerp(0.6f, 1f, w));
+                float k = Mathf.Max(w, hold);
+                if (beepEnabled)
+                {
+                    source.pitch = Mathf.Lerp(1f, 1.35f, k);
+                    source.PlayOneShot(beep, Mathf.Lerp(0.6f, 1f, w));
+                }
+                if (hapticEnabled && player) player.Haptic(Mathf.Lerp(hapticMin, hapticMax, k), hapticPulse);
                 float interval = Mathf.Lerp(slowInterval, fastInterval, w);
                 if (hold > 0f) interval = Mathf.Lerp(Mathf.Min(interval, fastInterval), holdInterval, hold);
                 nextBeep = Time.time + interval;

@@ -57,6 +57,8 @@ MonoBehaviour:
   standingHeight: 1.75
   fallenHeight: 1.12
   video: {fileID: 3886449848424494273}
+  standingLift: -0.02
+  fallenLift: 0.005
 --- !u!82 &839957893658003376
 AudioSource:
   m_ObjectHideFlags: 0
@@ -206,6 +208,9 @@ MonoBehaviour:
   idle: {fileID: 32900000, guid: 1e67ac28a28c8493e8cda02a06824963, type: 3}
   walk: {fileID: 32900000, guid: ccf320cc4257a4d349aceb81344ff06a, type: 3}
   reach: {fileID: 32900000, guid: 1db4bf8a2397b4f0b8dcdd91c739d899, type: 3}
+  fall: {fileID: 32900000, guid: 0d803ae111f5a4bc9986f8ef1f9a0919, type: 3}
+  fallen: {fileID: 0}
+  disappear: {fileID: 32900000, guid: c0cdd898a5688465482df889eaaf42d0, type: 3}
   keyMaterial: {fileID: 2100000, guid: 18f85e38cea7f48e5b80938dbf0b6f01, type: 2}
   characterFill: 0.95
   walkThreshold: 0.25
@@ -5076,7 +5081,7 @@ Transform:
   m_GameObject: {fileID: 4802845381016453395}
   serializedVersion: 2
   m_LocalRotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 0, y: 0.01, z: 0}
+  m_LocalPosition: {x: 0, y: 0.03, z: 0}
   m_LocalScale: {x: 0.75, y: 0.75, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

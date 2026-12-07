@@ -24,6 +24,8 @@ namespace OrpheusVR
         [Range(0f, 1f)] public float volume = 0.8f;
         [Tooltip("0 = 2D(내 발), 1 = 완전 3D")]
         [Range(0f, 1f)] public float spatialBlend = 1f;
+        [Tooltip("spatialBlend가 0.5보다 크면 Meta XR Audio 공간 음향 사용. 그때 더하는 게인 (dB)")]
+        public float spatialGainDb = 9f;
         public float minDistance = 1.2f;
         public float maxDistance = 14f;
         [Tooltip("소리 내는 위치를 대상 발에서 이만큼 올림 (m)")]
@@ -39,7 +41,7 @@ namespace OrpheusVR
         public float minInterval = 0.28f, maxInterval = 0.95f;
         public float pitchSlow = 0.9f, pitchFast = 1.12f;
         [Range(0f, 0.2f)] public float pitchJitter = 0.04f;
-        [Range(0f, 1f)] public float volumeSlow = 0.45f;
+        [Range(0f, 1f)] public float volumeSlow = 0.7f;
         [Tooltip("멈췄을 때 울리던 소리를 끄는 시간 (초)")]
         public float stopFade = 0.12f;
         [Tooltip("속도 변화를 부드럽게 (클수록 즉각)")]
@@ -74,7 +76,7 @@ namespace OrpheusVR
                 a.playOnAwake = false;
                 a.loop = false;
                 a.spatialBlend = spatialBlend;
-                a.spatialize = false; // Meta XR Audio 스페이셜라이저 대신 Unity 기본 3D 패닝 (OrpheusSoundscape.MakeSource 참고)
+                a.spatialize = spatialBlend > 0.5f; // 3D면 Meta XR Audio 공간 음향 (게인은 PlayStep에서)
                 a.rolloffMode = AudioRolloffMode.Logarithmic;
                 a.minDistance = minDistance;
                 a.maxDistance = maxDistance;
@@ -151,6 +153,7 @@ namespace OrpheusVR
             double now = AudioSettings.dspTime;
             a.PlayScheduled(now);
             if (s.length > 0f) a.SetScheduledEndTime(now + s.length / Mathf.Max(a.pitch, 0.1f));
+            OrpheusSpatialAudio.Apply(a, spatialGainDb);
         }
 
         void FadeOutVoices(float dt)
@@ -179,30 +182,61 @@ namespace OrpheusVR
             }
         }
 
+        // 자른 결과(걸음 시작·끝 초)는 클립마다 한 번만 계산해 둠.
+        // 물에 들어갈 때마다 52초짜리 파일 전체를 다시 읽어 프레임이 끊기던 것 방지.
+        static readonly Dictionary<AudioClip, Vector2[]> sliceCache = new Dictionary<AudioClip, Vector2[]>();
+
+        /// <summary>미리 잘라 둠 (게임 시작 직후 등 한가한 때 호출)</summary>
+        public static void PrewarmSlices(AudioClip c) { if (c) Slices(c); }
+
         bool TrySlice(AudioClip c)
         {
-            // 클립 Load Type이 Decompress On Load여야 GetData가 됨 (임포트 설정에서 맞춤)
-            if (c.loadType != AudioClipLoadType.DecompressOnLoad) return false;
-            if (c.loadState != AudioDataLoadState.Loaded && !c.LoadAudioData()) return false;
-            int ch = Mathf.Max(1, c.channels), n = c.samples;
-            var data = new float[n * ch];
-            if (!c.GetData(data, 0)) return false;
+            var cuts = Slices(c);
+            if (cuts == null) return false;
+            foreach (var v in cuts)
+                steps.Add(new Step { clip = c, start = v.x, length = Mathf.Min(v.y, sliceMaxStepLength) });
+            return true;
+        }
 
-            // 10ms 창 RMS 엔벨로프
+        static Vector2[] Slices(AudioClip c)
+        {
+            if (sliceCache.TryGetValue(c, out var hit)) return hit;
+            // 클립 Load Type이 Decompress On Load여야 GetData가 됨 (임포트 설정에서 맞춤)
+            if (c.loadType != AudioClipLoadType.DecompressOnLoad) return null;
+            if (c.loadState != AudioDataLoadState.Loaded && !c.LoadAudioData()) return null;
+            if (c.loadState != AudioDataLoadState.Loaded) return null; // 아직 읽는 중이면 다음에 (캐시 안 함)
+            var cuts = ComputeSlices(c);
+            sliceCache[c] = cuts;
+            return cuts;
+        }
+
+        static Vector2[] ComputeSlices(AudioClip c)
+        {
+            int ch = Mathf.Max(1, c.channels), n = c.samples;
+            // 10ms 창 RMS 엔벨로프. 1초씩 나눠 읽어 큰 배열을 만들지 않음 (GC 끊김 방지)
             int win = Mathf.Max(1, c.frequency / 100);
             int frames = n / win;
-            if (frames < 8) return false;
+            if (frames < 8) return null;
             var env = new float[frames];
             float peak = 0f;
-            for (int f = 0; f < frames; f++)
+            const int framesPerChunk = 100;
+            var buf = new float[win * ch * framesPerChunk];
+            for (int f0 = 0; f0 < frames; f0 += framesPerChunk)
             {
-                double sum = 0;
-                int s0 = f * win * ch, s1 = Mathf.Min((f + 1) * win * ch, data.Length);
-                for (int k = s0; k < s1; k++) sum += data[k] * data[k];
-                env[f] = Mathf.Sqrt((float)(sum / Mathf.Max(1, s1 - s0)));
-                if (env[f] > peak) peak = env[f];
+                int count = Mathf.Min(framesPerChunk, frames - f0);
+                if (count < framesPerChunk) buf = new float[win * ch * count];
+                if (!c.GetData(buf, f0 * win)) return null;
+                for (int i = 0; i < count; i++)
+                {
+                    double sum = 0;
+                    int s0 = i * win * ch, s1 = s0 + win * ch;
+                    for (int k = s0; k < s1; k++) sum += buf[k] * buf[k];
+                    float e = Mathf.Sqrt((float)(sum / (win * ch)));
+                    env[f0 + i] = e;
+                    if (e > peak) peak = e;
+                }
             }
-            if (peak <= 1e-4f) return false;
+            if (peak <= 1e-4f) return null;
 
             // 문턱을 넘어 올라가는 지점 = 걸음 시작. 걸음 사이 최소 0.18초
             float on = peak * 0.25f, off = peak * 0.08f;
@@ -213,16 +247,17 @@ namespace OrpheusVR
                 if (!inside && env[f] >= on && f - lastOn >= 18) { onsets.Add(Mathf.Max(0, f - 2)); lastOn = f; inside = true; }
                 else if (inside && env[f] < off) inside = false;
             }
-            if (onsets.Count < 2) return false;
+            if (onsets.Count < 2) return null;
 
             float frameSec = (float)win / c.frequency;
+            var cuts = new Vector2[onsets.Count];
             for (int i = 0; i < onsets.Count; i++)
             {
                 float start = onsets[i] * frameSec;
                 float end = i + 1 < onsets.Count ? onsets[i + 1] * frameSec : c.length;
-                steps.Add(new Step { clip = c, start = start, length = Mathf.Min(end - start, sliceMaxStepLength) });
+                cuts[i] = new Vector2(start, end - start);
             }
-            return true;
+            return cuts;
         }
 
         void OnDisable()
