@@ -21,6 +21,8 @@ namespace OrpheusVR
         public Transform breathing;
         [Tooltip("그녀가 없는 자리에 남은 흔적 (실패일 때만 켬)")]
         public GameObject emptyPlace;
+        [Tooltip("잠든 그녀를 몸의 긴 축을 따라 플레이어 쪽으로 기울이는 각도 (도). 0이면 침대에 평평히")]
+        [Range(0f, 70f)] public float tiltTowardViewer = 38f;
 
         [Header("벽 부조")]
         public JourneyTablet tablet;
@@ -43,7 +45,35 @@ namespace OrpheusVR
         {
             bool brought = r != null && r.Brought;
             if (sleepingEurydice) sleepingEurydice.SetActive(brought);
+            if (brought) TiltTowardViewer();
             if (emptyPlace) emptyPlace.SetActive(!brought);
+        }
+
+        bool tilted;
+
+        /// <summary>
+        /// 평평한 2D 이미지라 침대에 반듯이 누이면 침대 옆에서는 거의 옆면만 보임 →
+        /// 머리-발 축을 중심으로 플레이어(눈 뜨는 자리) 쪽으로 기울여, 옆으로 돌아누운 듯 얼굴과 몸이 보이게.
+        /// 기울이면 한쪽 끝이 매트리스에 묻히므로 그만큼 들어 올림.
+        /// </summary>
+        void TiltTowardViewer()
+        {
+            if (tilted || !breathing || !sleepingEurydice || tiltTowardViewer <= 0f) return;
+            tilted = true;
+            var she = sleepingEurydice.transform;
+            Vector3 viewer = spawn ? spawn.position : she.position + Vector3.up;
+            Vector3 axis = breathing.right; // 이미지 가로(긴 쪽) = 머리-발 방향
+            Vector3 normal = -breathing.forward; // 쿼드가 보이는 면 쪽 (Unity 쿼드는 -z 면이 앞)
+            if (Vector3.Dot(normal, Vector3.up) < 0f) normal = -normal;
+            Vector3 toViewer = viewer - breathing.position;
+            Vector3 side = Vector3.Cross(axis, Vector3.up).normalized; // 침대 가로 방향
+            float sign = Vector3.Dot(toViewer, side) >= 0f ? 1f : -1f;
+            // 돌렸을 때 면이 플레이어 쪽(side*sign)으로 향하는 방향을 고름
+            Quaternion q = Quaternion.AngleAxis(tiltTowardViewer, axis);
+            if (Vector3.Dot(q * normal, side * sign) < 0f) q = Quaternion.AngleAxis(-tiltTowardViewer, axis);
+            she.rotation = q * she.rotation;
+            float halfShort = breathing.lossyScale.y * 0.5f;
+            she.position += Vector3.up * halfShort * Mathf.Sin(tiltTowardViewer * Mathf.Deg2Rad) * 0.45f; // 이미지 위아래 여백이 있어 다 올리면 떠 보임
         }
 
         void Update()

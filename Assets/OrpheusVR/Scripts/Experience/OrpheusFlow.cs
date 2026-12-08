@@ -79,6 +79,8 @@ namespace OrpheusVR
         float waterBase, floodStartTime;
         float fogBase;
         bool fogTouched, choiceAsked, journeyStarted;
+        bool eurydiceFell;
+        Stage loggedStage = (Stage)(-1);
         bool exitOpen; // 출구(흰빛 전환)가 열렸는지: 선택이 끝나고(또는 이미 잃고) 하데스 대사가 끝난 뒤에만 true
         /// <summary>출구로 나가도 되는 상태인지. OrpheusEnding은 이게 true일 때만 흰빛 전환을 시작함</summary>
         public bool ExitOpen => exitOpen && stage == Stage.ExitWalk;
@@ -120,21 +122,34 @@ namespace OrpheusVR
 
             subtitle.Say(HADES, "잘 왔다, 오르페우스. 불의의 사고로 저승으로 온 너의 아내, 에우리디케를 데리러 왔다고 했지?");
             subtitle.Say(HADES, "너의 아름다운 리라 연주에 탄복했기에 에우리디케를 다시 지상세계로 데려갈 기회를 주겠다. 하지만 이곳 지하 세계에서 마냥 쉽게 탈출할 수 있도록 할 수는 없지.");
+            // '뒤돌아봐서는 안 된다'(VO-03 앞부분)가 시작되는 순간부터 회전 경고 연습을 켬 (대사가 끝날 때까지 기다리지 않음)
+            bool lookAroundStarted = false;
+            System.Action<string, string> onLine = (sp, tx) => { if (tx != null && tx.StartsWith("지상으로 길을 올라가는 동안")) lookAroundStarted = true; };
+            subtitle.LineStarted += onLine;
             subtitle.Say(HADES, "지상으로 길을 올라가는 동안, 에우리디케는 네 뒤를 따라갈 것이다. 다만 너는 어떤 일이 있어도 그녀를 뒤돌아봐서는 안 된다.");
             subtitle.Say(HADES, "둘 중 하나라도 지상에 발을 디디지 못한 상태에서 둘이 얼굴을 마주한다면, 에우리디케는 영영 지하 세계에서 빠져나오지 못할 것이다.");
             subtitle.Say(HADES, "자, 아직 여정이 시작되기 전이니 동굴을 둘러보거라. 고개를 천천히 뒤로 돌려보아라.");
-            yield return WaitSubtitles(0.5f);
+            while (!lookAroundStarted && subtitle.Busy) yield return null;
+            subtitle.LineStarted -= onLine;
 
-            // 회전 경고 연습: 하데스 쪽이 정면
+            // 회전 경고 연습: 하데스 쪽이 정면. 처음 70°를 넘으면 눈앞에 경고창 (연습 때 한 번만)
             Vector3 toHades = hades ? hades.position - player.HeadPosition : player.HeadForwardFlat;
             toHades.y = 0f;
             judge.practiceForward = toHades.sqrMagnitude > 1e-4f ? toHades.normalized : Vector3.forward;
             judge.practice = true;
+            judge.Recalibrate(0f);
             judge.armed = true;
+            var notice = GetComponent<LookBackPracticeNotice>();
+            if (!notice) notice = gameObject.AddComponent<LookBackPracticeNotice>();
+            notice.player = player;
+            System.Action showNotice = () => { if (judge.practice) notice.ShowOnce(); };
+            judge.WarningStarted += showNotice;
             int before = judge.WarningCount;
+            while (subtitle.Busy) yield return null; // 대사는 끝까지 들려줌 (그동안도 경고·경고창 동작)
             float practiceEnd = Time.time + 15f;
-            while (Time.time < practiceEnd && (judge.WarningCount == before || subtitle.Busy)) yield return null;
+            while (Time.time < practiceEnd && judge.WarningCount == before) yield return null;
             yield return new WaitForSeconds(2f);
+            judge.WarningStarted -= showNotice;
             judge.armed = false;
 
             // 에우리디케 등장: 플레이어는 아직 걷는 법을 모르므로 그녀가 스르르 다가와 손 닿는 거리에서 멈춤
@@ -247,6 +262,17 @@ namespace OrpheusVR
             UpdateWarning();
             if (!journeyStarted || !route) return;
             station = route.Station(player.FeetPosition);
+            LogStage();
+
+            // 안전장치: 어떤 이유로든(침수 연출이 늦거나 끊겨도) 선택 질문 없이 모래시계를 지나칠 수 없음.
+            // 모래시계 앞에 오면 그 전 단계가 어디였든 바로 선택 단계로 들어가 멈춰 세우고 하데스가 묻는다.
+            // (이미 그녀를 잃었으면 EnterChoice가 질문 없이 '홀로 가거라'로 넘김)
+            if (!stayed && stage < Stage.Choice && station >= ChoiceTriggerStation())
+            {
+                if (!flooding) { Debug.LogWarning("[OrpheusFlow] 침수가 시작되지 않은 채 모래시계 도착 (stage=" + stage + ") → 선택으로 바로 진행"); flooding = true; floodStartTime = Time.time; drained = true; }
+                if (!lost && eurydice && !eurydiceFell) { eurydiceFell = true; eurydice.FallBehind(); }
+                EnterChoice();
+            }
 
             switch (stage)
             {
@@ -276,18 +302,20 @@ namespace OrpheusVR
                         StartCoroutine(Resonate());
                     // 침수가 실제로 시작된 뒤에만 선택 단계로 (진행값이 튀어도 단계를 건너뛰지 않음)
                     // 모래시계 바로 앞에 왔을 때 하데스가 선택지를 물음 (모래시계가 눈앞에 보이는 자리)
-                    if (flooding && station >= ChoiceTriggerStation()) EnterChoice();
+                    // (선택 단계 진입은 위 안전장치가 담당)
                     break;
 
                 case Stage.Choice:
+                    // 하데스가 선택지를 다 말하기 전에는 어떤 선택도 되지 않음
                     if (!lost && choiceAsked)
                     {
-                        if (player.Reached(waitChoice, 2.5f)) StartCoroutine(WaitSequence());
-                        else if (player.Reached(leaveChoice, 2.5f)) ChooseLeave();
+                        string why = ChoiceAt(player.FeetPosition, out bool wait);
+                        if (why != null)
+                        {
+                            Debug.Log("[OrpheusFlow] 선택 판정: " + (wait ? "기다리기" : "홀로 나아가기") + " (" + why + ") station=" + station.ToString("F1") + " pos=" + player.FeetPosition + " 모래시계까지=" + Flat(player.FeetPosition - HourglassPoint()).ToString("F2") + "m");
+                            if (wait) StartCoroutine(WaitSequence()); else ChooseLeave();
+                        }
                     }
-                    // 하데스가 선택지를 다 말하기 전에는 어떤 선택도 되지 않음 (2026-12-07: 설명 중 출구까지 걸어가 '홀로 나가기'로 처리되던 문제)
-                    // 선택지를 들은 뒤 모래시계를 지나 빛나는 길 끝까지 걸어가면 '홀로 나아가기'. 엔딩은 ExitWalk에서 대사가 끝난 뒤에만
-                    if (choiceAsked && !lost && !choseWait && station >= route.exitStart) ChooseLeave();
                     break;
 
                 case Stage.ExitWalk:
@@ -315,16 +343,33 @@ namespace OrpheusVR
         void OnLookedBack()
         {
             if (lost || stayed) return;
-            // 선택 지점에서 뒤돌아보기 = 세 번째 선택지 '뒤돌아보고 함께 머물기'
-            // 모래시계를 고르고 기다리는 중에 돌아봐도 같은 선택 (하데스가 방금 그렇게 말했으므로)
-            if ((stage == Stage.Choice && choiceAsked) || stage == Stage.Waiting) { StartCoroutine(StaySequence()); return; }
+            // 2026-12-07 사용자 결정: 세 번째 결말 '뒤돌아보고 함께 머물기'(VO-22)는 없앰.
+            // 선택 지점이나 모래시계 앞에서 기다리다 돌아봐도 평소처럼 그녀를 잃고, 홀로 출구로 나감
+            bool atChoice = stage == Stage.Choice || stage == Stage.Waiting;
 
             lost = true;
             player.Haptic(0.9f, 0.6f);
             subtitle.Clear();
             subtitle.Say(HADES, "너는 그녀를 뒤돌아보았다. 에우리디케는 이제 영원히 지하 세계에 머문다.");
-            subtitle.Say(NARR, "(남은 길은 홀로 가야 한다)");
+            if (atChoice) subtitle.Say(HADES, "그녀는 이미 지하 세계에 머물게 되었다. 남은 길을 홀로 가거라.");
+            else subtitle.Say(NARR, "(남은 길은 홀로 가야 한다)");
             StartCoroutine(ShowLostEurydice());
+            if (atChoice)
+            {
+                // 선택은 끝남: 홀로 걷는 길로. 판정은 끔(이미 잃었으므로)
+                // 출구가 가까워 그대로 걸으면 흰빛 전환이 하데스 대사(VO-19, VO-20)를 끊으므로, 대사 동안 멈춰 세운 뒤 출구를 엶
+                judge.armed = false;
+                stage = Stage.ExitWalk;
+                StartCoroutine(HoldThenOpenExit());
+            }
+        }
+
+        IEnumerator HoldThenOpenExit()
+        {
+            player.locomotionEnabled = false;
+            yield return null;
+            yield return WaitSubtitles(0);
+            if (stage == Stage.ExitWalk) { player.locomotionEnabled = true; exitOpen = true; }
         }
 
         IEnumerator ShowLostEurydice()
@@ -360,11 +405,12 @@ namespace OrpheusVR
         {
             if (!lost)
             {
-                if (eurydice) eurydice.FallBehind(); // 고정 앵커가 아니라 항상 등 뒤에서 (앵커가 앞에 있으면 눈앞에서 넘어졌음)
+                if (eurydice && !eurydiceFell) { eurydiceFell = true; eurydice.FallBehind(); } // 고정 앵커가 아니라 항상 등 뒤에서 (앵커가 앞에 있으면 눈앞에서 넘어졌음)
                 subtitle.Say(EURY, "아아! 잠깐만, 기다려줘!", 3f);
                 player.Haptic(0.6f, 0.3f);
             }
             yield return new WaitForSeconds(1f);
+            if (stage >= Stage.Choice) yield break; // 그새 모래시계까지 왔으면 침수 연출은 건너뜀 (선택 질문이 우선)
             subtitle.Say(NARR, "(정령들이 다시 차오르고, 벽의 균열에서 물이 쏟아진다)");
             flooding = true;
             floodStartTime = Time.time;
@@ -417,8 +463,49 @@ namespace OrpheusVR
             return Mathf.Max(route.choiceStart, route.Station(waitChoice.position) - 1.5f);
         }
 
+        /// <summary>단계가 바뀔 때마다 기기 로그(adb logcat -s Unity)에 남김: 단계가 꼬이면 어디서 꼬였는지 바로 확인</summary>
+        void LogStage()
+        {
+            if (stage == loggedStage) return;
+            Debug.Log("[OrpheusFlow] 단계 " + loggedStage + " → " + stage + " station=" + station.ToString("F1") + " pos=" + player.FeetPosition + " flooding=" + flooding + " drained=" + drained + " lost=" + lost + " choiceAsked=" + choiceAsked + " t=" + Time.time.ToString("F1"));
+            loggedStage = stage;
+        }
+
+        [Tooltip("홀로 나아가기 판정: 모래시계보다 앞(출구 쪽)에 있으면서 모래시계에서 이만큼(수평, m) 넘게 떨어져야 함. 모래시계 옆에 서 있거나 손을 대러 다가가는 것은 절대 '홀로 나아가기'가 아님")]
+        public float leaveDistanceFromHourglass = 3f;
+        [Tooltip("홀로 나아가기 판정: 모래시계보다 출구 쪽으로 이만큼(진행값, m) 넘게 지나가야 함")]
+        public float leavePastHourglass = 2f;
+        [Tooltip("모래시계에 손을 댄 것으로 보는 거리 (손 ↔ 모래시계 중심, m). 모래시계는 받침대 위 높이 0.8m 정도")]
+        public float hourglassTouchDistance = 0.55f;
+        [Tooltip("이 거리(수평, m) 안에서 A 버튼/오른손 트리거를 누르면 모래시계를 고른 것으로 봄")]
+        public float hourglassButtonDistance = 2f;
+
+        Vector3 HourglassPoint() => waitChoice ? waitChoice.position : player.FeetPosition;
+
+        /// <summary>
+        /// 선택 판정 (질문이 끝난 뒤 매 프레임). 판정이 없으면 null, 있으면 이유 문자열과 wait(기다리기 여부).
+        /// 2026-12-07 원인: 예전엔 '모래시계 진행값 + 2m'만 넘으면 홀로 나아가기였는데, 모래시계는 통로 옆(1.7m)에 있어
+        /// 손을 대러 옆으로 다가가기만 해도 진행값이 넘어감 → 모래시계 옆에서 바로 VO-14. 이제 수평 거리로 판정.
+        /// </summary>
+        string ChoiceAt(Vector3 feet, out bool wait)
+        {
+            wait = false;
+            Vector3 hg = HourglassPoint();
+            float flat = Flat(feet - hg);
+            // 기다리기: 손이 모래시계에 닿음, 또는 가까이서 버튼
+            if (player.IsXR && (Vector3.Distance(player.RightHandPosition, hg) < hourglassTouchDistance || Vector3.Distance(player.LeftHandPosition, hg) < hourglassTouchDistance))
+            { wait = true; return "손이 모래시계에 닿음"; }
+            if (player.InteractDown && flat < hourglassButtonDistance) { wait = true; return "모래시계 가까이서 버튼"; }
+            // 홀로 나아가기: 모래시계보다 출구 쪽 + 모래시계에서 충분히 멀어짐
+            bool ahead = route.Station(feet) >= route.Station(hg) + leavePastHourglass; // 출구 쪽으로 2m 넘게 지나감
+            if (ahead && flat >= leaveDistanceFromHourglass) return "모래시계를 지나 " + flat.ToString("F1") + "m 떨어짐";
+            if (route.Station(feet) >= route.exitStart) return "출구 도달";
+            return null;
+        }
+
         void EnterChoice()
         {
+            if (stage >= Stage.Choice) return;
             stage = Stage.Choice;
             recorder.MarkSection("선택");
             if (!drained && flooding) { drained = true; }
@@ -441,7 +528,7 @@ namespace OrpheusVR
             subtitle.Clear();
             subtitle.Say(HADES, "에우리디케가 움직일 수 없는 상황에 처했다.");
             subtitle.Say(HADES, "선택하라. 기약 없이 그녀가 일어나기를 기다리겠다면, 저 모래시계에 손을 얹어라.");
-            subtitle.Say(HADES, "홀로 나아가겠다면, 빛나는 길로 걸어가라. 뒤를 돌아본다면, 영원히 그녀와 이 지하 세계에 머물게 될 것이다.");
+            subtitle.Say(HADES, "홀로 나아가겠다면, 빛나는 길로 걸어가라.");
             yield return WaitSubtitles(0);
             subtitle.Say(NARR, "(에우리디케를 기다리려면 모래시계에 손을 대고, 홀로 나가려면 빛나는 길로 가세요)", 7f);
             choiceAsked = true;

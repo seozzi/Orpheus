@@ -28,12 +28,12 @@ namespace OrpheusVR
         [Tooltip("뒷걸음 모드: 팔 흔들기·앞으로 이동 입력이 모두 뒤로 걷기가 됨 (S2-2 낙석 후 ForkCollapse가 켜고 끔)")]
         public bool reverseWalk;
         /// <summary>
-        /// 값이 있으면 '보는 방향에 따라 앞/뒤 자동' 걷기: 이 지점을 등지고 있으면(머리가 반대쪽) 그 지점 쪽으로 뒷걸음질,
-        /// 그 지점 쪽을 보고 있으면 평소처럼 머리 방향으로 전진. 뒷걸음질은 머리 반대가 아니라 목표 쪽(통로 방향)으로 곧게 감.
+        /// 값이 있으면 뒷걸음질: 팔 흔들기·스틱 입력이 이 방향(수평)으로 감. 비어 있으면 평소처럼 머리 방향으로 전진.
+        /// 갈림길에서 ForkCollapse가 매 프레임 정함 (무너진 왼쪽 길을 보면 뒷걸음, 오른쪽 길을 보면 전진).
         /// </summary>
-        [System.NonSerialized] public Vector3? guidedTarget;
-        /// <summary>guidedTarget 모드에서 지금 뒷걸음질 중인지</summary>
-        public bool GuidedBackstep { get; private set; }
+        [System.NonSerialized] public Vector3? guidedBackDir;
+        /// <summary>지금 guidedBackDir로 뒷걸음질 중인지</summary>
+        public bool GuidedBackstep => guidedBackDir.HasValue;
 
         [Header("Arm swing (팔 흔들기 이동)")]
         public bool armSwingEnabled = true;
@@ -50,6 +50,10 @@ namespace OrpheusVR
         public Vector2 armSwingStepRange = new Vector2(0.4f, 0.85f);
         [Tooltip("이보다 작은 손 앞뒤 이동폭(m)은 걸음으로 치지 않음 (손 떨림·자세 조정 무시)")]
         public float armSwingMinExcursion = 0.08f;
+        [Tooltip("반 스윙의 평균 손 속도(m/s)가 이보다 느리면 걸음 아님 (손을 앞에 두고 천천히 밀리는 움직임·몸 흔들림 무시)")]
+        public float armSwingMinHandSpeed = 0.18f;
+        [Tooltip("양손이 함께 흔들릴 때만 걷기 (한 손만 움직이거나 손을 앞에 들고 있을 때 밀려가지 않게)")]
+        public bool armSwingRequireBothHands = true;
         [Tooltip("손이 끝점에서 이만큼(m) 되돌아와야 방향 전환으로 인정 (떨림 방지)")]
         public float armSwingReverseHysteresis = 0.025f;
         [Tooltip("반 스윙(한 걸음) 시간 범위 (초). 이보다 빠르거나 느린 흔들기는 범위 안으로 맞춤")]
@@ -226,8 +230,31 @@ namespace OrpheusVR
             if (OVRManager.display != null) OVRManager.display.RecenteredPose -= RequestHeightCheck;
         }
 
+        // OVRScreenFade는 옛 고정 기능 셰이더(Oculus/Unlit Transparent Color)를 써서 URP에서는 자주색(셰이더 오류 색)으로 그려짐.
+        // 그래서 시작할 때 페이드 인(검정→밝음)이 자주색 화면으로 보였음. 그 머티리얼의 셰이더를 URP용 오버레이 셰이더로 바꿔 줌.
+        int faderFixTries;
+        void FixFaderShader()
+        {
+            if (!fader || faderFixTries < 0) return;
+            if (++faderFixTries > 600) { faderFixTries = -1; return; }
+            var field = typeof(OVRScreenFade).GetField("fadeMaterial", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var m = field != null ? field.GetValue(fader) as Material : null;
+            if (!m) return; // OVRScreenFade.Start 전
+            var src = Resources.Load<Material>("Ending/EndingOverlay");
+            if (src && src.shader && src.shader.isSupported)
+            {
+                int q = m.renderQueue;
+                m.shader = src.shader;
+                m.SetTexture("_MainTex", Texture2D.whiteTexture);
+                m.SetFloat("_AlphaOnly", 0f);
+                m.renderQueue = q;
+            }
+            faderFixTries = -1;
+        }
+
         void Update()
         {
+            FixFaderShader();
             ApplyEyeHeight();
             var kb = Keyboard.current;
             InteractDown = (kb != null && kb.eKey.wasPressedThisFrame)
@@ -266,20 +293,12 @@ namespace OrpheusVR
             }
 
             // 뒷걸음 모드: 앞으로 가려는 입력도 뒤로 (팔 흔들기와 같은 느낌으로 미리보기)
-            // 보는 방향으로 앞/뒤 자동 (목표와 머리 방향의 내적, 옆을 볼 땐 직전 상태 유지)
+            // 갈림길 뒷걸음 (방향은 ForkCollapse가 정함)
             Vector3 toTarget = Vector3.zero;
-            if (guidedTarget.HasValue)
-            {
-                toTarget = guidedTarget.Value - FeetPosition; toTarget.y = 0f;
-                if (toTarget.sqrMagnitude > 1e-4f) toTarget.Normalize();
-                float d = Vector3.Dot(HeadForwardFlat, toTarget);
-                if (d < -0.17f) GuidedBackstep = true;       // 약 100° 넘게 등짐
-                else if (d > 0.17f) GuidedBackstep = false;  // 약 80° 안쪽을 봄
-            }
-            else GuidedBackstep = false;
-            bool guidedBack = GuidedBackstep && toTarget.sqrMagnitude > 0.5f;
+            if (guidedBackDir.HasValue) { toTarget = guidedBackDir.Value; toTarget.y = 0f; if (toTarget.sqrMagnitude > 1e-4f) toTarget.Normalize(); }
+            bool guidedBack = toTarget.sqrMagnitude > 0.5f;
 
-            if (reverseWalk && !guidedTarget.HasValue) move.y = -Mathf.Abs(move.y);
+            if (reverseWalk && !guidedBack) move.y = -Mathf.Abs(move.y);
             Vector3 velocity = Vector3.zero;
             if (guidedBack && locomotionEnabled && move.magnitude > deadZone)
             {
@@ -299,7 +318,7 @@ namespace OrpheusVR
                 // 스틱과 함께 쓰면 큰 쪽을 따름 (더해서 과속하지 않게)
                 // 제자리 팔 흔들기는 앞뒤 구분이 없으므로 뒷걸음 모드에서는 머리 반대 방향으로 걸음
                 Vector3 swing = guidedBack ? toTarget * swingSpeed
-                              : HeadForwardFlat * (reverseWalk && !guidedTarget.HasValue ? -swingSpeed : swingSpeed);
+                              : HeadForwardFlat * (reverseWalk ? -swingSpeed : swingSpeed);
                 if (swing.sqrMagnitude > velocity.sqrMagnitude) velocity = swing;
             }
             fallSpeed = body.isGrounded ? -1f : fallSpeed - 9.81f * Time.deltaTime;
@@ -350,7 +369,7 @@ namespace OrpheusVR
                 }
                 lastHandL = pl; lastHandR = pr;
                 // 다음 걸음이 평소보다 한참 늦으면 걷기를 멈춘 것으로 봄 (팔을 멈추면 반 걸음 정도 뒤 정지)
-                float wait = Mathf.Clamp(lastStepDuration * 1.5f, armSwingStepTimeRange.x, armSwingStepTimeRange.y);
+                float wait = Mathf.Clamp(lastStepDuration * 1.25f, armSwingStepTimeRange.x, armSwingStepTimeRange.y);
                 if (now - lastStepTime > wait) swingTarget = 0f;
             }
             else { swingPrimed = false; swingTarget = 0f; }
@@ -382,7 +401,8 @@ namespace OrpheusVR
             float dur = now - h.lastTime;
             h.lastExtreme = h.extreme; h.lastTime = now;
             h.dir = -h.dir; h.extreme = z;
-            if (exc < armSwingMinExcursion || dur > armSwingStepTimeRange.y * 2f) return false; // 작은 움직임·한참 멈췄다 움직임은 걸음 아님
+            // 작은 움직임, 한참 멈췄다 움직임, 느리게 밀리는 움직임은 걸음 아님
+            if (exc < armSwingMinExcursion || dur > armSwingStepTimeRange.y * 1.5f || exc / Mathf.Max(dur, 1e-3f) < armSwingMinHandSpeed) return false;
             h.excursion = exc; h.excursionTime = now;
             lastStepDuration = Mathf.Clamp(dur, armSwingStepTimeRange.x, armSwingStepTimeRange.y);
             return true;
@@ -396,7 +416,11 @@ namespace OrpheusVR
             float exc = otherSwinging ? (h.excursion + other.excursion) * 0.5f : h.excursion;
             float step = Mathf.Clamp(armSwingStepBase + exc * armSwingStepPerExcursion, armSwingStepRange.x, armSwingStepRange.y);
             float speed = Mathf.Min(step / lastStepDuration, armSwingTopSpeed);
-            if (!otherSwinging) speed *= armSwingOneHandFactor;
+            if (!otherSwinging)
+            {
+                if (armSwingRequireBothHands) return; // 한 손만으로는 걷지 않음 (걸음으로 세지 않아 곧 멈춤)
+                speed *= armSwingOneHandFactor;
+            }
             swingTarget = speed * armSwingTestMultiplier;
             lastStepTime = now;
         }

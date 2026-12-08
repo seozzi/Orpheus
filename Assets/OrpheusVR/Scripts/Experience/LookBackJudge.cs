@@ -34,6 +34,8 @@ namespace OrpheusVR
         [NonSerialized] public bool suspended;
         /// <summary>값이 있으면 이 방향도 정면으로 인정 (둘 중 가까운 쪽과의 각도로 판정). 예: 갈림길에서 무너진 쪽과 나갈 옆길 둘 다 정면</summary>
         [NonSerialized] public Vector3? altForward;
+        /// <summary>두 번째 추가 정면 (altForward와 같이 합집합으로 인정)</summary>
+        [NonSerialized] public Vector3? altForward2;
 
         public float Angle { get; private set; }
         /// <summary>0 = 경고 없음, 0~1 = 경고 강도 (warnAngle에서 0, 180도에서 1)</summary>
@@ -71,6 +73,7 @@ namespace OrpheusVR
             forward.y = 0f;
             Angle = Vector3.Angle(forward, player.HeadForwardFlat);
             if (altForward.HasValue) Angle = Mathf.Min(Angle, Vector3.Angle(altForward.Value, player.HeadForwardFlat));
+            if (altForward2.HasValue) Angle = Mathf.Min(Angle, Vector3.Angle(altForward2.Value, player.HeadForwardFlat));
             Warning01 = Angle < warnAngle ? 0f : Mathf.Max(0.05f, Mathf.InverseLerp(warnAngle, 180f, Angle));
 
             if (IsWarning && !wasWarning) { WarningCount++; WarningStarted?.Invoke(); }

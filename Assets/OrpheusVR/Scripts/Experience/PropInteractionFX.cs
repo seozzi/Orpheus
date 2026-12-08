@@ -42,6 +42,7 @@ namespace OrpheusVR
         Material sparkMat;
         bool wasLyre, wasWait, outlineOn = true, sandOn;
         Vector3 hourCenterLocal;
+        HourglassSand hourSand; // 뒤집은 뒤에도 모래가 아래로 가게 (모델에 붙은 모래 대신)
 
         // ── 자동 부착: 씬을 고치지 않고 OrpheusFlow 옆에 붙음 ──
         static bool booted;
@@ -73,6 +74,7 @@ namespace OrpheusVR
             }
             if (hourglass)
             {
+                hourSand = HourglassSand.Attach(hourglass);
                 hourRenderers = hourglass.GetComponentsInChildren<Renderer>();
                 hourOriginalMats = new Material[hourRenderers.Length][];
                 for (int i = 0; i < hourRenderers.Length; i++) hourOriginalMats[i] = hourRenderers[i].sharedMaterials;
@@ -149,6 +151,7 @@ namespace OrpheusVR
                 done += step;
                 yield return null;
             }
+            if (hourSand) hourSand.Flipped();
             if (knockClip) hourAudio.PlayOneShot(knockClip, knockVolume);
             flipping = false;
 
@@ -189,6 +192,7 @@ namespace OrpheusVR
         void SetSand(bool on)
         {
             sandOn = on;
+            if (hourSand) hourSand.draining = on;
             if (sandStream) { if (on) sandStream.Play(); else sandStream.Stop(true, ParticleSystemStopBehavior.StopEmitting); }
             if (!hourAudio || !sandClip) return;
             if (on) { hourAudio.clip = sandClip; hourAudio.loop = true; hourAudio.volume = sandVolume; hourAudio.Play(); }

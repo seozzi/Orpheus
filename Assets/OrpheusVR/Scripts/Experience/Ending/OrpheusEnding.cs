@@ -72,7 +72,7 @@ namespace OrpheusVR
             "Seohyun Lee  이서현\n\n\n\n" +
             // (중간) 자유롭게
             "<size=80>사랑으로 그린 망설임</size>\n" +
-            "<size=58>Hesitation, Drawn by Love</size>\n\n" +
+            "<size=58>A Path Drawn with Love</size>\n\n" +
             "가상현실입문 5조 공공인자\n\n\n" +
             "<size=58>Ending room textures · props · window view</size>\n" +
             "Poly Haven (CC0)\n\n" +
@@ -442,6 +442,7 @@ namespace OrpheusVR
                 if (!root.activeSelf || root == gameObject) continue;
                 if (root.GetComponentInChildren<OrpheusPlayer>(true) || root.GetComponentInChildren<OrpheusFlow>(true) || root.GetComponentInChildren<OrpheusSubtitle>(true)) continue;
                 if (root.GetComponentInChildren<Camera>(true)) continue;
+                if (root.GetComponentInChildren<OrpheusAudioCues>(true)) continue; // 침실의 창밖 소리·잠결 목소리(VO-24)도 여기서 나옴: 끄면 소리가 안 남
                 root.SetActive(false);
                 hiddenRoots.Add(root);
             }

@@ -28,6 +28,19 @@ namespace OrpheusVR
         /// <summary>값이 있으면 지나온 길 대신 플레이어 발에서 이 방향(수평)으로 followDistance 떨어진 곳에 섬. 뒷걸음질 동안 등 뒤에 있게 (ForkCollapse)</summary>
         [System.NonSerialized] public Vector3? behindOverride;
         public bool Visible => actor && actor.IsVisible;
+        /// <summary>값이 있으면 따라오지 않고 이 자리로 가서 기다림 (갈림길에서 플레이어가 앞뒤로 오갈 때 옆을 지나가지 않게, ForkCollapse)</summary>
+        [System.NonSerialized] public Vector3? waitAt;
+
+        /// <summary>대기를 끝내고, 대기 자리에서부터 플레이어가 지나온 쪽으로 다시 따라오기 시작</summary>
+        public void ReleaseWait(Vector3? via = null)
+        {
+            if (!waitAt.HasValue) return;
+            waitAt = null;
+            trail.Clear();
+            if (actor) trail.Add(actor.transform.position);
+            if (via.HasValue) trail.Add(via.Value);
+            if (player) trail.Add(player.FeetPosition);
+        }
 
         readonly List<Vector3> trail = new List<Vector3>();
         Coroutine routine;
@@ -57,6 +70,12 @@ namespace OrpheusVR
             if (trail.Count == 0 || (trail[trail.Count - 1] - feet).sqrMagnitude > trailStep * trailStep) trail.Add(feet);
             if (trail.Count > 500) trail.RemoveRange(0, 100);
 
+            if (waitAt.HasValue)
+            {
+                trail.Clear(); // 대기 중에는 지나온 길을 쌓지 않음 (풀리면 대기 자리에서 새로 시작)
+                actor.SetFeet(Vector3.MoveTowards(actor.transform.position, waitAt.Value, followSpeed * 1.5f * Time.deltaTime));
+                return;
+            }
             if (behindOverride.HasValue)
             {
                 // 뒷걸음질 동안에는 길을 되짚지 않고 등 뒤에 붙어 같이 물러남. 끝나면 지나온 길을 새로 시작

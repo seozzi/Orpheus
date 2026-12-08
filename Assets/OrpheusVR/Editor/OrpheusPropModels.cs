@@ -68,7 +68,8 @@ namespace OrpheusVR.EditorTools
                 bool dirty = false;
                 if (imp.importAnimation) { imp.importAnimation = false; dirty = true; }
                 if (imp.importCameras || imp.importLights) { imp.importCameras = imp.importLights = false; dirty = true; }
-                if (imp.isReadable) { imp.isReadable = false; dirty = true; }
+                bool wantReadable = p == HourglassFbx; // 모래시계는 런타임에 모래 조각을 떼어냄 (HourglassSand)
+                if (imp.isReadable != wantReadable) { imp.isReadable = wantReadable; dirty = true; }
                 if (imp.materialImportMode != ModelImporterMaterialImportMode.None) { imp.materialImportMode = ModelImporterMaterialImportMode.None; dirty = true; }
                 if (dirty) imp.SaveAndReimport();
             }

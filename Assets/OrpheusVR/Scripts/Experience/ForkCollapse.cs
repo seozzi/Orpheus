@@ -67,6 +67,18 @@ namespace OrpheusVR
         public float[] endVoidAlphas = { 1f, 0.8f, 0.5f };
         [Tooltip("막 크기 (가로, 세로 m). 통로 단면보다 조금 크게")]
         public Vector2 endVoidSize = new Vector2(8f, 6.5f);
+        [Tooltip("갈림길에서 보이는 굽이 벽(왼쪽 길이 꺾이는 곳 정면 벽)에도 검은 막을 세워, 벽 대신 통로가 어둠 속으로 이어지는 것처럼 보이게")]
+        public bool bendVoid = true;
+        [Tooltip("굽이 막 크기 (가로, 세로 m). 막 텍스처는 가운데만 진하고(최대 약 65%) 가장자리로 빠르게 옅어지므로 통로 단면보다 넉넉히")]
+        public Vector2 bendVoidSize = new Vector2(10f, 8f);
+        [Tooltip("굽이 막 겹 수. 한 장이 가운데 약 65%라서 여러 장 겹쳐야 벽이 안 보임")]
+        public int bendVoidLayers = 6;
+        [Tooltip("굽이 막 사이 간격 (m)")]
+        public float bendVoidSpacing = 0.5f;
+        [Tooltip("굽이 막을 통로 왼쪽(-)/오른쪽(+)으로 옮기는 양 (m)")]
+        public float bendVoidSideOffset = 0f;
+        [Tooltip("굽이 지점에서 가장 진한 막까지의 거리 (m). 굽이 너머가 모두 어둠에 잠기게 굽이 바로 뒤에 세움 (벽 장식 메시보다 앞)")]
+        public float bendVoidDepth = 3.4f;
 
         [Header("낙석")]
         public Mesh[] rockMeshes;
@@ -97,6 +109,17 @@ namespace OrpheusVR
         public bool turningToExit;
 
         [Header("돌아와서 옆길로 돌기 (뒤돌아보기 판정과 충돌 방지)")]
+        [Tooltip("왼쪽(무너진 길)·오른쪽 길 중 어느 쪽을 보는지 바꿀 때 필요한 각도 차 (떨림 방지)")]
+        public float guidedSwitchMargin = 12f;
+        [Tooltip("낙석 뒤 갈림길 구간 동안 에우리디케가 기다리는 자리: 갈림목에서 왔던 통로 쪽으로 이만큼(m) 뒤")]
+        public float eurydiceWaitBack = 6f;
+        [Header("갈림길 양쪽 균형")]
+        [Tooltip("오른쪽 길 꺾이는 곳에도 왼쪽과 같은 어둠을 둠 (왼쪽만 어두워 가기 싫어 보이지 않게). 오른쪽 길이 열리면 걷힘")]
+        public bool rightBendVoid = true;
+        [Tooltip("왼쪽 길 반딧불 추가 무리 수 (통로를 따라 배치)")]
+        public int extraLureFireflies = 3;
+        [Tooltip("왼쪽 길 반딧불 양 배율")]
+        public float lureFireflyMultiplier = 2f;
         [Tooltip("갈림길에서 이 거리(m) 안에 오면 옆길 방향도 정면으로 인정")]
         public float forkZoneRadius = 4f;
         [Tooltip("옆길(본선) 정면과 이 각도 안을 보며")]
@@ -108,6 +131,7 @@ namespace OrpheusVR
 
         const string EURY = "에우리디케", NARR = "";
         LookBackJudge Judge => flow ? flow.judge : null;
+        bool guidedBack;
         Vector3 exitDir; // 갈림길 → 본선 다음 경유점 (수평, 정규화). 돌아와서 향할 옆길
         AudioSource source;
         Vector3 floorAtCollapse;
@@ -128,6 +152,8 @@ namespace OrpheusVR
             if (hideRightStream) CollectRightStreams();
             BuildLeftStream();
             BuildEndVoid();
+            BuildRightVoid();
+            BoostLure();
 
             if (collapsePoint)
             {
@@ -150,6 +176,7 @@ namespace OrpheusVR
         void Update()
         {
             UpdateDirectRight();
+            if (backstepping || turningToExit) UpdateGuidedWalk();
             if (turningToExit) { UpdateTurnToExit(); return; }
             if (!player || !collapsePoint || returned) return;
             Vector3 feet = player.FeetPosition;
@@ -164,14 +191,73 @@ namespace OrpheusVR
             if (backstepping)
             {
                 // 에우리디케는 내 등 뒤(갈림길 쪽)에서 같이 물러남
-                if (eurydice && eurydice.Following) eurydice.behindOverride = forkDir;
                 float toFork = fork ? Flat(feet - fork.position) : float.MaxValue;
                 // 갈림길 가까이 오면 나갈 옆길 쪽도 정면으로 인정 → 몸을 옆길로 돌려도 경고 없음
-                if (Judge && toFork < forkZoneRadius && exitDir.sqrMagnitude > 1e-4f) Judge.altForward = exitDir;
+                if (Judge && toFork < forkZoneRadius && exitDir.sqrMagnitude > 1e-4f) Judge.altForward2 = exitDir;
                 bool back = toFork < 1.5f
                             || (route ? !route.InDeadEnd(feet) && Flat(feet - collapsePoint.position) > triggerDistance + 1f
                                       : Flat(feet - collapsePoint.position) > triggerDistance + 4f);
                 if (back) Return();
+            }
+        }
+
+        static Texture2D voidTex;
+        /// <summary>가운데 절반은 완전히 불투명, 바깥으로 부드럽게 투명해지는 원형 검은 텍스처</summary>
+        static Texture2D VoidTexture()
+        {
+            if (voidTex) return voidTex;
+            const int n = 64;
+            voidTex = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = "Left path void (runtime)", wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 1f, r));
+                    px[y * n + x] = new Color32(0, 0, 0, (byte)Mathf.RoundToInt(a * 255f));
+                }
+            voidTex.SetPixels32(px);
+            voidTex.Apply(false, true);
+            return voidTex;
+        }
+
+        /// <summary>
+        /// 왼쪽 길이 꺾이는 곳마다, 들어오는 방향 정면 벽에 가장자리가 투명한 검은 막을 겹쳐 세움.
+        /// 갈림길에서 보면 굽이 벽이 '막다른 끝'처럼 보이므로, 그 벽을 어둠으로 덮어 통로가 계속 이어지는 것처럼 보이게 함.
+        /// </summary>
+        void BuildBendVoids(Transform root, Transform[] br, MaterialPropertyBlock block)
+        {
+            for (int b = 1; b < br.Length - 1; b++)
+            {
+                if (!br[b] || !br[b - 1]) continue;
+                Vector3 dir = br[b].position - br[b - 1].position; dir.y = 0f;
+                if (dir.sqrMagnitude < 1e-4f) continue;
+                dir.Normalize();
+                Vector3 side = Vector3.Cross(Vector3.up, dir);
+                Vector3 baseFloor = FloorBelow(br[b].position + Vector3.up * 1f) + side * bendVoidSideOffset;
+                RaycastHit hit;
+                if (!Physics.Raycast(baseFloor + Vector3.up * 1.6f, dir, out hit, 15f, ~0, QueryTriggerInteraction.Ignore)) hit.distance = 15f;
+                float wall = hit.distance;
+                for (int i = 0; i < bendVoidLayers; i++)
+                {
+                    float d = Mathf.Clamp(bendVoidDepth - i * bendVoidSpacing, 0.2f, Mathf.Max(0.2f, wall - 0.3f));
+                    Vector3 p = baseFloor + dir * d;
+                    Vector3 floor = FloorBelow(p + Vector3.up * 1f);
+                    var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                    q.name = "Bend void " + b + "-" + i;
+                    Destroy(q.GetComponent<Collider>());
+                    q.transform.SetParent(root, false);
+                    q.transform.position = floor + Vector3.up * bendVoidSize.y * 0.42f;
+                    q.transform.rotation = Quaternion.LookRotation(dir, Vector3.up); // 앞면이 갈림길 쪽
+                    q.transform.localScale = new Vector3(bendVoidSize.x, bendVoidSize.y, 1f);
+                    var r = q.GetComponent<MeshRenderer>();
+                    r.sharedMaterial = endVoidMaterial;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                    block.SetColor("_BaseColor", new Color(0f, 0f, 0f, 1f));
+                    r.SetPropertyBlock(block);
+                }
             }
         }
 
@@ -191,6 +277,9 @@ namespace OrpheusVR
             var root = new GameObject("Left path end void").transform;
             root.SetParent(transform, false);
             var block = new MaterialPropertyBlock();
+            // 재질의 원래 그라데이션 텍스처는 가운데도 약 65%라 벽이 비쳐 보임 → 가운데가 완전히 검고 가장자리만 부드럽게 빠지는 텍스처로 바꿔 씀
+            block.SetTexture("_BaseMap", VoidTexture());
+            if (bendVoid) BuildBendVoids(root, br, block);
             for (int i = 0; i < endVoidDistances.Length; i++)
             {
                 Vector3 p = end.position + back * endVoidDistances[i];
@@ -261,9 +350,12 @@ namespace OrpheusVR
             }
             // 떨어지고 나서 뒷걸음 모드. 뒷걸음질 동안 정면 = 무너진 쪽 (갈림길 근처에서 본선 접선으로 바뀌며 생기는 오경고 방지)
             backstepping = true;
-            if (Judge) { Judge.forwardOverride = -forkDir; Judge.altForward = null; Judge.Recalibrate(0.5f); }
-            // 보는 방향으로 앞/뒤 자동: 무너진 쪽을 보고 있으면 갈림길 쪽으로 통로를 따라 뒷걸음, 갈림길·옆길 쪽을 보면 전진
-            player.guidedTarget = fork ? fork.position : collapsePoint.position + forkDir * 6f;
+            // 갈림길 구간에서만: 기존 판정(경로 정면) ∪ 무너진 쪽 ∪ (갈림목 가까이에선) 나아갈 오른쪽 길. 구간을 벗어나면 모두 지움
+            if (Judge) { Judge.forwardOverride = null; Judge.altForward = -forkDir; Judge.altForward2 = null; Judge.Recalibrate(0.5f); }
+            if (eurydice) eurydice.waitAt = EurydiceWaitPoint(); // 갈림목 뒤쪽에서 대기 (플레이어 옆을 지나가지 않게)
+            // 보는 방향으로 앞/뒤: 무너진 왼쪽 길을 보면 뒷걸음, 오른쪽 길을 보면 전진 (UpdateGuidedWalk)
+            guidedBack = true;
+            UpdateGuidedWalk();
             yield return new WaitForSeconds(0.9f);
             Dust(floorAtCollapse + Vector3.up * 0.8f, 60, 1.2f, 2.6f, new Color(.5f, .47f, .42f, .55f), false);
             if (lure) lure.SetActive(false);
@@ -409,7 +501,6 @@ namespace OrpheusVR
             backstepping = false;
             returned = true;
             player.reverseWalk = false;
-            player.guidedTarget = null;
             if (eurydice) eurydice.behindOverride = null;
             if (alternateGuide) alternateGuide.SetActive(true);
             RevealRightStreams();
@@ -420,8 +511,9 @@ namespace OrpheusVR
             var judge = Judge;
             if (judge)
             {
-                judge.forwardOverride = -forkDir;
-                if (exitDir.sqrMagnitude > 1e-4f) judge.altForward = exitDir;
+                judge.forwardOverride = null;
+                judge.altForward = -forkDir;
+                if (exitDir.sqrMagnitude > 1e-4f) judge.altForward2 = exitDir;
                 turningToExit = true;
             }
         }
@@ -435,17 +527,21 @@ namespace OrpheusVR
             float dist = Flat(feet - (fork ? fork.position : transform.position));
             bool away = dist > exitResumeDistance && (!route || !route.InDeadEnd(feet));
             bool aligned = exitDir.sqrMagnitude > 1e-4f && Vector3.Angle(player.HeadForwardFlat, exitDir) < exitAlignAngle;
-            if ((away && aligned) || dist > exitResumeDistance * 2f) EndTurnToExit(true);
+            bool farOnRight = dist > exitResumeDistance * 2f && route && route.IsValid && fork && route.Station(feet) > route.Station(fork.position);
+            if ((away && aligned) || farOnRight) EndTurnToExit(true);
         }
 
         void EndTurnToExit(bool recalibrate)
         {
             turningToExit = false;
+            if (player) player.guidedBackDir = null;
+            if (eurydice && eurydice.waitAt.HasValue) eurydice.ReleaseWait(fork ? fork.position : (Vector3?)null); // 대기 자리 → 갈림목 → 내 뒤로 따라옴
             var judge = Judge;
             if (!judge) return;
             judge.suspended = false;
             judge.forwardOverride = null;
             judge.altForward = null;
+            judge.altForward2 = null;
             if (recalibrate) judge.Recalibrate(exitGrace);
         }
 
@@ -481,6 +577,7 @@ namespace OrpheusVR
         {
             if (rightRevealed) return;
             rightRevealed = true;
+            if (rightVoid) StartCoroutine(LiftRightVoid());
             if (rightStreams.Count > 0) StartCoroutine(RevealRightRoutine());
         }
 
@@ -509,6 +606,108 @@ namespace OrpheusVR
             }
         }
 
+        /// <summary>
+        /// 낙석 뒤 갈림길 구역의 앞/뒤 걷기: 무너진 왼쪽 길 쪽을 보면 뒷걸음, 오른쪽 길 쪽을 보면 전진.
+        /// 두 방향 중 더 가까운 쪽으로 정하고, 거의 같을 땐(가운데) 직전 상태 유지.
+        /// 뒷걸음은 왼쪽 길 안에서는 통로를 따라 갈림길 쪽으로, 갈림길을 지나면 보는 방향의 정반대로 계속 물러남 (멈추는 경계 없음).
+        /// </summary>
+        void UpdateGuidedWalk()
+        {
+            if (!player) return;
+            Vector3 head = player.HeadForwardFlat;
+            float toLeft = Vector3.Angle(head, -forkDir);
+            float toRight = exitDir.sqrMagnitude > 1e-4f ? Vector3.Angle(head, exitDir) : 180f;
+            if (toLeft + guidedSwitchMargin < toRight) guidedBack = true;
+            else if (toRight + guidedSwitchMargin < toLeft) guidedBack = false;
+            if (!guidedBack) { player.guidedBackDir = null; return; }
+            bool inBranch = route && route.InDeadEnd(player.FeetPosition);
+            player.guidedBackDir = inBranch ? forkDir : -head;
+        }
+
+        GameObject rightVoid;
+
+        /// <summary>오른쪽 길(본선) 첫 굽이에도 왼쪽과 같은 겹 검은 막을 세움 → 갈림길에서 두 길이 똑같이 어둠 속으로 이어져 보임</summary>
+        void BuildRightVoid()
+        {
+            if (!rightBendVoid || !endVoidMaterial || !route || !route.IsValid || !fork) return;
+            int best = 0; float bd = float.MaxValue;
+            for (int i = 0; i < route.points.Length; i++)
+            {
+                if (!route.points[i]) continue;
+                float d = Flat(route.points[i].position - fork.position);
+                if (d < bd) { bd = d; best = i; }
+            }
+            if (best + 2 >= route.points.Length) return;
+            var root = new GameObject("Right path bend void (until revealed)").transform;
+            root.SetParent(transform, false);
+            var block = new MaterialPropertyBlock();
+            block.SetTexture("_BaseMap", VoidTexture());
+            BuildBendVoids(root, new[] { route.points[best], route.points[best + 1], route.points[best + 2] }, block);
+            rightVoid = root.gameObject;
+        }
+
+        /// <summary>오른쪽 길이 열릴 때 가까운 막부터 차례로 걷음</summary>
+        IEnumerator LiftRightVoid()
+        {
+            if (!rightVoid) yield break;
+            var layers = new System.Collections.Generic.List<Transform>();
+            foreach (Transform t in rightVoid.transform) layers.Add(t);
+            layers.Reverse(); // 만든 순서는 먼 것부터 → 가까운 것부터 걷음
+            foreach (var t in layers) { if (t) t.gameObject.SetActive(false); yield return new WaitForSeconds(0.12f); }
+            rightVoid.SetActive(false);
+        }
+
+        /// <summary>왼쪽 길 유인 반딧불을 늘림: 기존 무리의 양을 키우고, 통로를 따라 무리를 더 둠 (낙석 때 lure와 함께 꺼짐)</summary>
+        void BoostLure()
+        {
+            if (!lure) return;
+            var src = lure.GetComponentInChildren<ParticleSystem>(true);
+            if (!src) return;
+            Scale(src, lureFireflyMultiplier);
+            if (!fork || !route || route.deadEndBranch == null || route.deadEndBranch.Length < 2 || extraLureFireflies <= 0) return;
+            Vector3 a = fork.position, b = route.deadEndBranch[1].position; // 갈림목 → 왼쪽 길 굽이
+            for (int i = 0; i < extraLureFireflies; i++)
+            {
+                float t = (i + 1f) / (extraLureFireflies + 1f);
+                Vector3 p = FloorBelow(Vector3.Lerp(a, b, t) + Vector3.up * 1.5f) + Vector3.up * 1.4f;
+                var copy = Instantiate(src.gameObject, p, src.transform.rotation, lure.transform);
+                copy.name = "Lure fireflies (extra " + i + ")";
+                var ps = copy.GetComponent<ParticleSystem>();
+                var sh = ps.shape; sh.scale = new Vector3(2.5f, 1.4f, 3f);
+                ps.Clear(); ps.Simulate(4f, true, true); ps.Play(); // 처음부터 떠 있게
+            }
+            src.Simulate(4f, true, true); src.Play();
+        }
+
+        static void Scale(ParticleSystem ps, float k)
+        {
+            var m = ps.main; m.maxParticles = Mathf.RoundToInt(m.maxParticles * k);
+            var e = ps.emission; var r = e.rateOverTime; r.constant *= k; e.rateOverTime = r;
+        }
+
+        /// <summary>에우리디케가 갈림길 구간 동안 기다리는 자리: 갈림목에서 왔던 통로(본선) 쪽으로 eurydiceWaitBack m 뒤</summary>
+        Vector3 EurydiceWaitPoint()
+        {
+            Vector3 f = fork ? fork.position : transform.position;
+            Vector3 inDir = Vector3.forward;
+            if (route && route.IsValid)
+            {
+                int best = 0; float bd = float.MaxValue;
+                for (int i = 0; i < route.points.Length; i++)
+                {
+                    if (!route.points[i]) continue;
+                    float d = Flat(route.points[i].position - f);
+                    if (d < bd) { bd = d; best = i; }
+                }
+                if (best > 0 && route.points[best - 1])
+                {
+                    Vector3 d = route.points[best].position - route.points[best - 1].position; d.y = 0f;
+                    if (d.sqrMagnitude > 1e-4f) inDir = d.normalized;
+                }
+            }
+            return FloorBelow(f - inDir * eurydiceWaitBack + Vector3.up * 1.5f);
+        }
+
         /// <summary>갈림길과 가장 가까운 본선 경유점 → 그다음 경유점 방향 (= 돌아와서 나갈 옆길)</summary>
         Vector3 ExitDirection()
         {
@@ -528,10 +727,11 @@ namespace OrpheusVR
 
         void OnDisable()
         {
-            if (player) { player.reverseWalk = false; player.guidedTarget = null; }
+            if (player) { player.reverseWalk = false; player.guidedBackDir = null; }
             if (eurydice) eurydice.behindOverride = null;
             var judge = Judge;
-            if (judge && (backstepping || turningToExit)) { judge.forwardOverride = null; judge.altForward = null; judge.suspended = false; }
+            if (judge && (backstepping || turningToExit)) { judge.forwardOverride = null; judge.altForward = null; judge.altForward2 = null; judge.suspended = false; }
+            if (eurydice && eurydice.waitAt.HasValue) eurydice.ReleaseWait();
         }
 
         IEnumerator FallRock(Transform parent, Vector3 rest, float size, float startY, float delay)
