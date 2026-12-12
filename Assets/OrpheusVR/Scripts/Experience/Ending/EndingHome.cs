@@ -30,6 +30,45 @@ namespace OrpheusVR
         [Header("엔딩 문구 위치 (없으면 플레이어 앞)")]
         public Transform lineAnchor;
 
+        [Header("창밖을 보며 눈뜸 (2026-12-09 엔딩 수정)")]
+        [Tooltip("켜면 침대 대신 창 앞에서 창밖을 보며 눈을 뜨고, 성공이면 뒤에 서 있는 에우리디케가 부름. 끄면 예전 침대 엔딩")]
+        public bool wakeAtWindow = true;
+        [Tooltip("눈뜨는 자리 (방 기준 로컬, m). 창은 서쪽 벽 x = -3")]
+        public Vector3 windowSpawnLocal = new Vector3(-1.9f, 0f, 0.15f);
+        [Tooltip("바라보는 곳: 창 너머")]
+        public Vector3 windowLookLocal = new Vector3(-4f, 1.5f, 0.15f);
+        [Tooltip("뒤에 서 있는 에우리디케 자리 (로컬). 상자와 바구니 사이 빈 바닥")]
+        public Vector3 returnSpotLocal = new Vector3(0.7f, 0f, -0.35f);
+
+        Transform windowSpawn, windowLook;
+
+        /// <summary>눈뜨는 자리와 바라볼 곳 (wakeAtWindow면 창 앞)</summary>
+        public Transform WakeSpawn { get { EnsureWindowAnchors(); return wakeAtWindow ? windowSpawn : spawn; } }
+        public Transform WakeLookAt { get { EnsureWindowAnchors(); return wakeAtWindow ? windowLook : lookAt; } }
+        public Vector3 ReturnSpot => transform.TransformPoint(returnSpotLocal);
+
+        void EnsureWindowAnchors()
+        {
+            if (windowSpawn) return;
+            windowSpawn = new GameObject("Player spawn (window, runtime)").transform;
+            windowSpawn.SetParent(transform, false);
+            windowSpawn.localPosition = windowSpawnLocal;
+            windowLook = new GameObject("Look at (window view, runtime)").transform;
+            windowLook.SetParent(transform, false);
+            windowLook.localPosition = windowLookLocal;
+        }
+
+        /// <summary>잠든 그녀 재질 (귀환 영상 쿼드가 같은 셰이더·투명도를 씀)</summary>
+        public Material EurydiceMaterial
+        {
+            get
+            {
+                if (!breathing) return null;
+                var r = breathing.GetComponent<Renderer>();
+                return r ? r.sharedMaterial : null;
+            }
+        }
+
         Vector3 breathBase;
 
         void Awake()
@@ -44,8 +83,10 @@ namespace OrpheusVR
         public void Prepare(JourneyRecord r)
         {
             bool brought = r != null && r.Brought;
-            if (sleepingEurydice) sleepingEurydice.SetActive(brought);
-            if (brought) TiltTowardViewer();
+            // 창 엔딩: 침대에 누운 그녀는 쓰지 않음 (성공이면 뒤에 서 있는 그녀로 대신)
+            bool sleeping = brought && !wakeAtWindow;
+            if (sleepingEurydice) sleepingEurydice.SetActive(sleeping);
+            if (sleeping) TiltTowardViewer();
             if (emptyPlace) emptyPlace.SetActive(!brought);
         }
 

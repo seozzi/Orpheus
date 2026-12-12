@@ -173,6 +173,9 @@ namespace OrpheusVR
             player.Haptic(0.5f, 0.35f);
             OrpheusAudioCues.Cue("hand_hold", handhold ? handhold.position : (Vector3?)null);
             if (handholdGlow) handholdGlow.SetActive(false);
+            // 손을 빨리 잡아도 "다시 만나면, 이렇게 내 손을 잡아 줘." 대사는 끝까지 (Clear가 음성을 끊으므로 끝난 뒤에)
+            float holdWait = Time.time;
+            while (OrpheusAudioCues.VoiceActive && Time.time - holdWait < 8f) yield return null;
             subtitle.Clear();
 
             subtitle.Say(HADES, "이제 시작이다.");
@@ -351,8 +354,8 @@ namespace OrpheusVR
             player.Haptic(0.9f, 0.6f);
             subtitle.Clear();
             subtitle.Say(HADES, "너는 그녀를 뒤돌아보았다. 에우리디케는 이제 영원히 지하 세계에 머문다.");
-            if (atChoice) subtitle.Say(HADES, "그녀는 이미 지하 세계에 머물게 되었다. 남은 길을 홀로 가거라.");
-            else subtitle.Say(NARR, "(남은 길은 홀로 가야 한다)");
+            // 어디서 잃든 VO-19 뒤에 "남은 길을 홀로 가거라"(VO-20)까지 들려줌
+            subtitle.Say(HADES, "그녀는 이미 지하 세계에 머물게 되었다. 남은 길을 홀로 가거라.");
             StartCoroutine(ShowLostEurydice());
             if (atChoice)
             {
@@ -511,7 +514,7 @@ namespace OrpheusVR
             if (!drained && flooding) { drained = true; }
             if (lost)
             {
-                subtitle.Say(HADES, "그녀는 이미 지하 세계에 머물게 되었다. 남은 길을 홀로 가거라.");
+                // "남은 길을 홀로 가거라"(VO-20)는 잃는 순간 이미 들려줌 → 여기서 반복하지 않음
                 stage = Stage.ExitWalk;
                 exitOpen = true;
                 return;
@@ -527,8 +530,9 @@ namespace OrpheusVR
         {
             subtitle.Clear();
             subtitle.Say(HADES, "에우리디케가 움직일 수 없는 상황에 처했다.");
-            subtitle.Say(HADES, "선택하라. 기약 없이 그녀가 일어나기를 기다리겠다면, 저 모래시계에 손을 얹어라.");
-            subtitle.Say(HADES, "홀로 나아가겠다면, 빛나는 길로 걸어가라.");
+            subtitle.Say(HADES, "이렇게 예측할 수 없는 변수가 가득한 것이 인간의 삶이겠지. 그러나 여전히 너의 선택에 달려있다.");
+            subtitle.Say(HADES, "그녀가 일어날 수 있을 때까지 사랑의 힘으로 기다릴 것이라면 저 모래시계에 손을 얹어라.");
+            subtitle.Say(HADES, "그녀와 작별하고 홀로 나아가겠다면 빛나는 길로 걸어가라.");
             yield return WaitSubtitles(0);
             subtitle.Say(NARR, "(에우리디케를 기다리려면 모래시계에 손을 대고, 홀로 나가려면 빛나는 길로 가세요)", 7f);
             choiceAsked = true;

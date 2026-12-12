@@ -57,9 +57,12 @@ namespace OrpheusVR
         void Update()
         {
             if (!flow || !presence) return;
-            bool talking = subtitle && subtitle.CurrentSpeaker == speakerName;
+            // 하데스 음성이 실제로 재생 중이면 그 음량으로 입을 맞춤 (자막 시간은 글자 수 비율이라 문장 사이 쉼과 어긋날 수 있음)
+            bool voiced = OrpheusAudioCues.Voice2DSpeaker == speakerName;
+            bool talking = voiced || (subtitle && subtitle.CurrentSpeaker == speakerName);
             if (talking) lastSpoke = Time.time;
             presence.speaking = talking;
+            presence.mouthLevel = voiced ? OrpheusAudioCues.Voice2DLevel : -1f;
 
             bool chamber = flow.stage == OrpheusFlow.Stage.Intro;
             bool want = chamber || Time.time - lastSpoke < lingerSeconds;

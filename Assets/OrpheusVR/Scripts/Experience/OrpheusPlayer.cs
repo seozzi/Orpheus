@@ -271,6 +271,12 @@ namespace OrpheusVR
                     if (turnReady && Mathf.Abs(tx) > 0.7f) { transform.RotateAround(HeadPosition, Vector3.up, Mathf.Sign(tx) * snapAngle); turnReady = false; }
                     else if (Mathf.Abs(tx) < 0.3f) turnReady = true;
                 }
+                // XR 시뮬레이터 등 키보드가 있을 때도 ←→로 좌우 회전
+                if (kb != null)
+                {
+                    float kt = (kb.rightArrowKey.isPressed ? 1 : 0) - (kb.leftArrowKey.isPressed ? 1 : 0);
+                    if (kt != 0f) transform.RotateAround(HeadPosition, Vector3.up, kt * keyTurnSpeed * Time.deltaTime);
+                }
                 FitCapsuleToHead();
             }
             else
@@ -279,8 +285,15 @@ namespace OrpheusVR
                 {
                     move.x = (kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0);
                     move.y = (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0);
+                    // 고개 돌리기: ←→ 좌우, ↑↓ 위아래 (마우스 우클릭 드래그 없이)
                     float turn = (kb.rightArrowKey.isPressed ? 1 : 0) - (kb.leftArrowKey.isPressed ? 1 : 0);
-                    if (turn != 0f) transform.Rotate(0f, turn * keyTurnSpeed * Time.deltaTime, 0f);
+                    if (turn != 0f) transform.RotateAround(HeadPosition, Vector3.up, turn * keyTurnSpeed * Time.deltaTime);
+                    float tilt = (kb.upArrowKey.isPressed ? 1 : 0) - (kb.downArrowKey.isPressed ? 1 : 0);
+                    if (tilt != 0f)
+                    {
+                        pitch = Mathf.Clamp(pitch - tilt * keyTurnSpeed * 0.6f * Time.deltaTime, -65f, 65f);
+                        if (rig && rig.trackingSpace) rig.trackingSpace.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+                    }
                 }
                 var mouse = Mouse.current;
                 if (mouse != null && mouse.rightButton.isPressed)

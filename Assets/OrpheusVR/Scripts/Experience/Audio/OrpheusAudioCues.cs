@@ -82,8 +82,9 @@ namespace OrpheusVR
             V("VO/Eurydice/VO_12_Eury_Hum", "", "(뒤에서 에우리디케가 리라 선율을 작게 따라 부르다, 아픈 숨에 끊긴다)"),
             V("VO/Hades/VO_13_Hades_Choice", HADES,
               "에우리디케가 움직일 수 없는 상황에 처했다.",
-              "선택하라. 기약 없이 그녀가 일어나기를 기다리겠다면, 저 모래시계에 손을 얹어라.",
-              "홀로 나아가겠다면, 빛나는 길로 걸어가라."),
+              "이렇게 예측할 수 없는 변수가 가득한 것이 인간의 삶이겠지. 그러나 여전히 너의 선택에 달려있다.",
+              "그녀가 일어날 수 있을 때까지 사랑의 힘으로 기다릴 것이라면 저 모래시계에 손을 얹어라.",
+              "그녀와 작별하고 홀로 나아가겠다면 빛나는 길로 걸어가라."),
             V("VO/Hades/VO_14_Hades_EndA", HADES,
               "너는 기약 없는 기다림보다 홀로 나아가기를 택했다.",
               "가끔은 소중한 것을 잃기 위한 용기도 필요한 법이라고 인간들에게 들은 것 같은데, 그 마음은 대체 어떤 마음일지.",
@@ -358,6 +359,7 @@ namespace OrpheusVR
             {
                 voice2D.Stop();
                 voice2D.clip = l.loaded;
+                voice2DSpeaker = l.speaker;
                 voice2D.volume = l.speaker == SPIRIT ? spiritVoiceVolume : voiceVolume;
                 voice2D.Play();
                 StartCoroutine(WatchVoice(voice2D, l.loaded));
@@ -400,6 +402,35 @@ namespace OrpheusVR
 
         /// <summary>지금 대사가 나오는 중인지 (사운드스케이프가 배경 앰비언스를 낮출 때 씀)</summary>
         public static bool VoiceActive => Instance && Instance.VoicePlaying;
+
+        readonly float[] levelBuf = new float[256];
+        int levelFrame = -1; float levelValue;
+
+        /// <summary>
+        /// 지금 2D 대사(하데스 등)를 말하는 인물 이름 (재생 중이 아니면 null). 하데스 입 모양을 실제 음성에 맞추는 데 씀
+        /// </summary>
+        public static string Voice2DSpeaker => Instance && Instance.voice2D && Instance.voice2D.isPlaying ? Instance.voice2DSpeaker : null;
+        string voice2DSpeaker;
+
+        /// <summary>2D 대사의 지금 음량 (0~1 정도, RMS 기반). 한 프레임에 한 번만 계산</summary>
+        public static float Voice2DLevel
+        {
+            get
+            {
+                var i = Instance;
+                if (!i || !i.voice2D || !i.voice2D.isPlaying) return 0f;
+                if (i.levelFrame != Time.frameCount)
+                {
+                    i.levelFrame = Time.frameCount;
+                    i.voice2D.GetOutputData(i.levelBuf, 0);
+                    float sum = 0f;
+                    for (int k = 0; k < i.levelBuf.Length; k++) sum += i.levelBuf[k] * i.levelBuf[k];
+                    float rms = Mathf.Sqrt(sum / i.levelBuf.Length) / Mathf.Max(0.05f, i.voice2D.volume);
+                    i.levelValue = Mathf.Clamp01(rms * 6f);
+                }
+                return i.levelValue;
+            }
+        }
 
         void OnWarningStarted()
         {

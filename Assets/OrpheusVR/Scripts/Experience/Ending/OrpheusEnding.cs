@@ -50,7 +50,16 @@ namespace OrpheusVR
         public string broughtLine = "너는 에우리디케를 지상으로 데려왔다.";
         public string notBroughtLine = "너는 에우리디케를 지상으로 데려오지 못했다.";
         public string stayedLine = "너는 그녀와 함께 지하 세계에 남았다.";
-        [Tooltip("성공일 때 잠든 그녀가 작게 부르는 말 (비우면 없음)")]
+        [Header("창 엔딩: 뒤에서 부르는 에우리디케")]
+        [Tooltip("눈을 뜨고 몇 초 뒤에 '오르페우스, 뒤를 돌아봐!'")]
+        public float returnCallDelay = 4f;
+        [Tooltip("이 각도 안으로 그녀 쪽을 보면 돌아본 것으로 봄")]
+        public float turnAroundAngle = 50f;
+        [Tooltip("돌아보지 않아도 이 시간이 지나면 '나 돌아왔어!'")]
+        public float turnAroundTimeout = 8f;
+        [Tooltip("'나 돌아왔어!' 뒤 엔딩 문구까지 최소 시간 (초)")]
+        public float lineAfterWelcome = 4f;
+        [Tooltip("(예전 침대 엔딩) 잠든 그녀가 작게 부르는 말 (비우면 없음)")]
         public string sleepyMurmur = "……오르페우스?";
 
         [Header("크레딧")]
@@ -68,7 +77,7 @@ namespace OrpheusVR
             "Jihee Seo  서지희\n\n" +
             "<size=58>Video · Scene Setup · Art Director</size>\n" +
             "Sangjoon Lee  이상준\n\n" +
-            "<size=58>Planning</size>\n" +
+            "<size=58>Story & Narrative Design</size>\n" +
             "Seohyun Lee  이서현\n\n\n\n" +
             // (중간) 자유롭게
             "<size=80>사랑으로 그린 망설임</size>\n" +
@@ -276,7 +285,12 @@ namespace OrpheusVR
             HideCave(homeScene);
             home.Prepare(record);
             foreach (var w in FindObjectsByType<WalkTutorial>(FindObjectsSortMode.None)) w.gameObject.SetActive(false); // 걷기 안내창이 남아 있으면 닫음
-            player.TeleportTo(home.spawn, home.lookAt);
+            player.TeleportTo(home.WakeSpawn, home.WakeLookAt);
+            // 성공 + 창 엔딩: 뒤에 에우리디케가 서 있음 (흰빛이 걷히기 전에 미리 세워 둠)
+            EndingEurydiceReturn returned = null;
+            if (record.Brought && home.wakeAtWindow)
+                returned = EndingEurydiceReturn.Create(home.transform, home.ReturnSpot, home.WakeSpawn.position, home.EurydiceMaterial);
+            if (returned && returned.HasVideo) StartCoroutine(returned.Appear(0.3f));
             flow.stage = OrpheusFlow.Stage.Epilogue;
             yield return new WaitForSeconds(0.6f);
 
@@ -288,7 +302,28 @@ namespace OrpheusVR
             if (home.tablet) home.tablet.Draw(record);
             float arrived = Time.time;
 
-            if (record.Brought && !string.IsNullOrEmpty(sleepyMurmur) && flow.subtitle)
+            if (returned)
+            {
+                // 창밖 풍경과 새소리를 잠시 듣게 둔 뒤 뒤에서 부름
+                yield return new WaitForSeconds(returnCallDelay);
+                if (music && music.isPlaying) FadeMusic(musicVolume * 0.4f, 0.8f);
+                yield return returned.CallFromBehind(flow.subtitle);
+                // 돌아볼 때까지 (헤드셋 없이도 진행되도록 시간 제한)
+                float waitTurn = Time.time;
+                while (Time.time - waitTurn < turnAroundTimeout)
+                {
+                    if (player.head)
+                    {
+                        Vector3 to = returned.transform.position - player.HeadPosition; to.y = 0f;
+                        if (Vector3.Angle(player.HeadForwardFlat, to) < turnAroundAngle) break;
+                    }
+                    yield return null;
+                }
+                yield return returned.Welcome(flow.subtitle);
+                if (music && music.isPlaying && musicFade == null) FadeMusic(musicVolume, 2f);
+                arrived = Time.time - (lineMaxDelay - lineAfterWelcome - 4f); // 반갑게 맞은 뒤: 부조판을 보면 바로, 아니면 lineAfterWelcome+4초 뒤 문구
+            }
+            else if (record.Brought && !home.wakeAtWindow && !string.IsNullOrEmpty(sleepyMurmur) && flow.subtitle)
             {
                 yield return new WaitForSeconds(5f);
                 // 잠결의 작은 목소리(VO-24)가 음악에 묻히지 않게 잠깐 음악을 낮췄다가 되돌림
@@ -327,7 +362,7 @@ namespace OrpheusVR
 
             // 1) 허공에 뜨는 한 문장 (머리 앞 2m, 세계에 고정)
             Vector3 fwd = player.HeadForwardFlat;
-            Vector3 at = home && home.lineAnchor ? home.lineAnchor.position : player.HeadPosition + fwd * 2f + Vector3.down * 0.05f;
+            Vector3 at = home && home.lineAnchor && !home.wakeAtWindow ? home.lineAnchor.position : player.HeadPosition + fwd * 2f + Vector3.down * 0.05f;
             FadeOutMusic();
             var text = OverlayText("Ending line", line, at, fwd, 0.026f, 4010);
             yield return FadeText(text, 0f, 1f, 2.2f);

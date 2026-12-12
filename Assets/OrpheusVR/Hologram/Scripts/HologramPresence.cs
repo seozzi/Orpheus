@@ -48,6 +48,10 @@ namespace OrpheusVR.Hologram
         public bool speaking;
         public Texture2D[] talkFrames;
         public float talkFps = 9f;
+        [Tooltip("실제 음성 음량(0~1)으로 입을 움직임. 0 미만이면 음성 정보 없음 → 말하는 동안 무작위로 프레임 교체")]
+        [System.NonSerialized] public float mouthLevel = -1f;
+        [Tooltip("이 음량보다 작으면 입을 다문 프레임(0번)")]
+        public float mouthOpenThreshold = 0.12f;
         [Tooltip("정령 등 변형 텍스처. 비우면 머티리얼 텍스처")]
         public Texture2D overrideTexture;
 
@@ -170,7 +174,20 @@ namespace OrpheusVR.Hologram
                 block.SetFloat(SeedId, seed);
                 if (!actor) { block.SetFloat(DissolveId, dissolve); block.SetFloat(OpacityId, opacity); }
                 Texture2D tex = overrideTexture;
-                if (talkFrames != null && talkFrames.Length > 1 && speak > 0.5f)
+                if (talkFrames != null && talkFrames.Length > 1 && speak > 0.5f && mouthLevel >= 0f)
+                {
+                    // 음성 싱크: 소리가 작으면(쉼·문장 사이) 입을 다물고, 소리가 나는 동안 열린 프레임을 talkFps로 번갈아
+                    if (mouthLevel < mouthOpenThreshold) { talkFrame = 0; nextTalk = 0f; }
+                    else if (talkFrame <= 0 || Time.time >= nextTalk)
+                    {
+                        int open = talkFrames.Length - 1; // 1..n-1 = 입 벌린 프레임
+                        int pick = mouthLevel > 0.45f && open > 1 ? open : 1 + (talkFrame <= 0 ? 0 : talkFrame % open);
+                        talkFrame = Mathf.Clamp(pick, 1, talkFrames.Length - 1);
+                        nextTalk = Time.time + 1f / Mathf.Max(1f, talkFps);
+                    }
+                    tex = talkFrames[talkFrame];
+                }
+                else if (talkFrames != null && talkFrames.Length > 1 && speak > 0.5f)
                 {
                     if (Time.time >= nextTalk)
                     {
